@@ -262,7 +262,7 @@ export default function TopBar({ onConnect }: { onConnect: () => void }) {
           <House size={19} strokeWidth={2.2} />
         </div>
         <div className="hidden shrink-0 whitespace-nowrap leading-tight xl:block">
-          <p className="text-[17px] font-bold tracking-tight">Homescape</p>
+          <p className="text-[17px] font-bold tracking-tight">Homescape Test</p>
           <p className="text-[11px] text-ink-3">Home Assistant 3D</p>
         </div>
         <HomeSwitcher />
