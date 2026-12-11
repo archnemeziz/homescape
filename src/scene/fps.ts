@@ -1,6 +1,7 @@
 import { create } from 'zustand'
 import { APERTURE_INSET, besideDoor, frontDoor, inRoom, isOutdoor, rectsOf, runOpenings, WALL_IN, wallRuns } from '@/model/geometry'
-import { stairsHeightLocal, stairsSegments } from '@/model/stairs'
+import { localRamp, stairsHeightLocal, stairsSegments, stairTarget } from '@/model/stairs'
+import { FLOOR_H, levelBase } from '@/model/levelHeights'
 import { footprints, layerOf, type Box2 } from '@/model/rules'
 import type { Item, Level } from '@/model/types'
 import { homePart } from '@/model/apartment'
@@ -146,15 +147,59 @@ export function resolve(x: number, z: number, segs: Seg[], boxes: Box2[], r = RA
  * Foot height on stairs (m, from the floor of the level): the stairs start at the local +z end and reach the floor height
  * at the -z end (kit/outdoor.tsx > Stairs). null outside the stairs.
  */
-export function stairHeight(it: Item, x: number, z: number): number | null {
+export function stairHeight(it: Item, x: number, z: number, rise = FLOOR_H): number | null {
   const c = Math.cos(it.rot)
   const s = Math.sin(it.rot)
   const dx = x - it.x
   const dz = z - it.z
   const lx = dx * c - dz * s
   const lz = dx * s + dz * c
-  // Straight or U-shaped (model/stairs.ts): STAIRS_H equals FLOOR_H
-  return stairsHeightLocal(it, lx, lz)
+  return stairsHeightLocal(it, lx, lz, rise)
+}
+
+interface WalkFlight {
+  stair: Item
+  other?: Level
+  /** Signed rise from the active floor to the other end. */
+  delta: number
+}
+
+export function walkFlights(levels: Level[], active: Level): WalkFlight[] {
+  const flights: WalkFlight[] = []
+  for (const source of levels) for (const stair of source.items) {
+    if (stair.kind !== 'stairs') continue
+    const target = stairTarget(levels, source, stair)
+    if (!target) {
+      if (source.id === active.id && localRamp(source, stair)) flights.push({ stair, delta: FLOOR_H })
+      continue
+    }
+    const rise = levelBase(target) - levelBase(source)
+    if (source.id === active.id) flights.push({ stair, other: target, delta: rise })
+    else if (target.id === active.id) flights.push({ stair, other: source, delta: -rise })
+  }
+  return flights
+}
+
+/** When stair footprints overlap, stand on the nearest tread in height, not the first floor in the plan. */
+export function walkStairs(flights: WalkFlight[], x: number, z: number, feet: number) {
+  let height = 0, distance = Infinity
+  let next: Level | undefined
+  let shift = 0
+  for (const { stair, other, delta } of flights) {
+    const rise = Math.abs(delta)
+    const h = stairHeight(stair, x, z, rise)
+    if (h === null) continue
+    const local = delta > 0 ? h : h - rise
+    const dist = Math.abs(local - feet)
+    if (dist >= distance) continue
+    distance = dist
+    // Both directions use the same threshold. On a short flight don't switch at its first step.
+    const threshold = Math.min(0.35, rise / 2)
+    next = (delta > 0 ? h > rise - threshold : h < rise - threshold) ? other : undefined
+    shift = next ? delta : 0
+    height = local - shift
+  }
+  return { height, next, shift }
 }
 
 /**

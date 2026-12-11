@@ -1,4 +1,4 @@
-import { isUStairs, stairsSize, uSecondSide } from './stairs'
+import { isUStairs, localRamp, stairsSize, stairTarget, uSecondSide } from './stairs'
 import type { Item, Level, Rect } from './types'
 
 /*
@@ -44,15 +44,14 @@ export function stairFootprint(it: Item): Stairwell {
   return { id: it.id, r, open, openSeg: { a: at(0, hl), b: at(sx * hw, hl) } }
 }
 
-/** Holes in this level's floor opened by the stairs on the level right below */
+/** Only stairs landing on this slab cut its floor, even if several slabs share a storey. */
 export function stairwellsOf(levels: Level[], level: Level): Stairwell[] {
-  const e = level.elevation ?? 0
-  const below = levels.find((l) => (l.elevation ?? 0) === e - 1)
-  return below ? below.items.filter((it) => it.kind === 'stairs').map(stairFootprint) : []
+  return levels.flatMap((source) => source.items.filter((it) => stairTarget(levels, source, it)?.id === level.id).map(stairFootprint))
 }
 
 /** Holes in the ceiling opened by this level's stairs */
-export const ceilingHoles = (level: Level) => level.items.filter((it) => it.kind === 'stairs').map((it) => stairFootprint(it).r)
+export const ceilingHoles = (level: Level, levels: Level[]) =>
+  level.items.filter((it) => localRamp(level, it) || stairTarget(levels, level, it)).map((it) => stairFootprint(it).r)
 
 const EPS = 1e-6
 

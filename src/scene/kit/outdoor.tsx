@@ -7,7 +7,8 @@ import { deviceClass, domainOf, isActive, lightColor, lightLevel, num } from '@/
 import type { HassEntity } from '@/ha/types'
 import { GARAGE_DOOR, gardenLightDimensions, gardenLightScale, regularTreeScale } from '@/model/catalog'
 import { APERTURE_INSET, WALL_CUT_H, WALL_H, WALL_INNER_H, WALL_T } from '@/model/geometry'
-import { U_FLIGHT, U_GAP, U_LANDING, U_SIZE, wallSides } from '@/model/stairs'
+import { stairsSize, U_FLIGHT, U_GAP, U_LANDING, U_SIZE, wallSides } from '@/model/stairs'
+import { FLOOR_H } from '@/model/levelHeights'
 import { roofView, useView } from '../camera'
 import { markShadows } from '../frame'
 import { Glow, Mist, Spin, useAmbient, useEased, useLitMaterial } from './effects'
@@ -2312,21 +2313,21 @@ export function StorageRack() {
 /* ---------- stairs ---------- */
 
 const STEPS = 14
-const STAIR_H = 2.8
 const STAIR_L = 3.2
-const RISE = STAIR_H / STEPS
 const RUN = STAIR_L / STEPS
 
-/** Stair parts (built once): wooden treads (uv kept), white risers, two stringers, railing on the +x side. */
-function stairsGeometry() {
-  return cached('stairs', () => {
+/** Stair parts are shared by flights with the same rise. Handrails keep their height above the treads. */
+function stairsGeometry(height: number) {
+  return cached(`stairs-${height}`, () => {
+    const rise = height / STEPS
+    const tread = Math.min(0.04, rise / 2)
     const treads: Part[] = []
     const risers: Part[] = []
     for (let i = 0; i < STEPS; i++) {
-      const top = (i + 1) * RISE
+      const top = (i + 1) * rise
       const zf = STAIR_L / 2 - i * RUN
-      treads.push({ g: boxG(0.9, 0.04, RUN + 0.02), p: [0, top - 0.02, zf - RUN / 2 + 0.01] })
-      risers.push({ g: boxG(0.9, RISE - 0.04, 0.02), p: [0, i * RISE + (RISE - 0.04) / 2, zf - 0.01] })
+      treads.push({ g: boxG(0.9, tread, RUN + 0.02), p: [0, top - tread / 2, zf - RUN / 2 + 0.01] })
+      risers.push({ g: boxG(0.9, rise - tread, 0.02), p: [0, i * rise + (rise - tread) / 2, zf - 0.01] })
     }
     const side = new THREE.Shape([
       new THREE.Vector2(1.62, 0),
@@ -2336,23 +2337,23 @@ function stairsGeometry() {
       new THREE.Vector2(-1.6, 2.55),
       new THREE.Vector2(1.2, 0),
     ])
-    const plate = new THREE.ExtrudeGeometry(side, { depth: 0.05, bevelEnabled: false }).rotateY(-Math.PI / 2)
+    const plate = new THREE.ExtrudeGeometry(side, { depth: 0.05, bevelEnabled: false }).rotateY(-Math.PI / 2).scale(1, height / FLOOR_H, 1)
     const stringers = merge([{ g: plate, p: [-0.45, 0, 0] }, { g: plate, p: [0.5, 0, 0] }])
     // railing: newel posts at the bottom and top, sloped handrail, one baluster per step
     const x = 0.46
-    const y0 = 1.08
+    const y0 = rise + 0.88
     const z0 = 1.5
-    const y1 = STAIR_H + 0.88
+    const y1 = height + 0.88
     const z1 = -1.5
     const railY = (z: number) => y0 + ((z0 - z) / (z0 - z1)) * (y1 - y0)
     const rail: Part[] = [
-      { g: boxG(0.08, 1.12, 0.08), p: [x, 0.56, z0], c: C.kraftDark },
-      { g: boxG(0.08, 0.92, 0.08), p: [x, STAIR_H + 0.46, z1], c: C.kraftDark },
+      { g: boxG(0.08, y0 + 0.04, 0.08), p: [x, (y0 + 0.04) / 2, z0], c: C.kraftDark },
+      { g: boxG(0.08, 0.92, 0.08), p: [x, height + 0.46, z1], c: C.kraftDark },
       rod([x, y0 + 0.04, z0], [x, y1 + 0.04, z1], 0.03, C.kraftDark, 10),
     ]
     for (let i = 1; i < STEPS - 1; i++) {
       const z = STAIR_L / 2 - (i + 0.5) * RUN
-      rail.push(rod([x, (i + 1) * RISE, z], [x, railY(z), z], 0.012, C.white, 6))
+      rail.push(rod([x, (i + 1) * rise, z], [x, railY(z), z], 0.012, C.white, 6))
     }
     return { treads: merge(treads, true), risers: merge(risers), stringers, rail: merge(rail) }
   })
@@ -2364,16 +2365,17 @@ function stairsGeometry() {
  * treads, a spine wall between the flights, handrails on the outer sides (not where the stairs have a wall) and along the
  * landing. Built once per shape: three meshes.
  */
-function uStairsGeometry(sB: number, wallA: boolean, wallB: boolean) {
-  return cached(`stairs-u-${sB}-${wallA}-${wallB}`, () => {
+function uStairsGeometry(sB: number, wallA: boolean, wallB: boolean, height: number) {
+  return cached(`stairs-u-${sB}-${wallA}-${wallB}-${height}`, () => {
     const W = U_SIZE.len
     const L = U_SIZE.len2
     const fw = U_FLIGHT - 0.1
-    const half = STAIR_H / 2
+    const half = height / 2
     const z0 = L / 2
     const zl = -L / 2 + U_LANDING
     const run = (z0 - zl) / 7
     const rise = half / 7
+    const tread = Math.min(0.04, rise / 2)
     const ax = -sB * (U_GAP / 2 + U_FLIGHT / 2)
     const bx = sB * (U_GAP / 2 + U_FLIGHT / 2)
     const treads: Part[] = []
@@ -2382,18 +2384,18 @@ function uStairsGeometry(sB: number, wallA: boolean, wallB: boolean) {
       // first flight: going up toward -z
       const ta = (i + 1) * rise
       const za = z0 - (i + 0.5) * run
-      treads.push({ g: boxG(fw, 0.04, run + 0.02), p: [ax, ta - 0.02, za] })
-      blocks.push({ g: boxG(fw, ta - 0.04, run), p: [ax, (ta - 0.04) / 2, za] })
+      treads.push({ g: boxG(fw, tread, run + 0.02), p: [ax, ta - tread / 2, za] })
+      blocks.push({ g: boxG(fw, ta - tread, run), p: [ax, (ta - tread) / 2, za] })
       // second flight: from the landing back toward +z
       const tb = half + (i + 1) * rise
       const zb = zl + (i + 0.5) * run
-      treads.push({ g: boxG(fw, 0.04, run + 0.02), p: [bx, tb - 0.02, zb] })
-      blocks.push({ g: boxG(fw, tb - 0.04, run), p: [bx, (tb - 0.04) / 2, zb] })
+      treads.push({ g: boxG(fw, tread, run + 0.02), p: [bx, tb - tread / 2, zb] })
+      blocks.push({ g: boxG(fw, tb - tread, run), p: [bx, (tb - tread) / 2, zb] })
     }
     // half landing across the -z end, and the spine wall between the flights
-    treads.push({ g: boxG(W - 0.1, 0.04, U_LANDING), p: [0, half - 0.02, -L / 2 + U_LANDING / 2] })
-    blocks.push({ g: boxG(W - 0.1, half - 0.04, U_LANDING), p: [0, (half - 0.04) / 2, -L / 2 + U_LANDING / 2] })
-    blocks.push({ g: boxG(U_GAP, STAIR_H, z0 - zl), p: [0, STAIR_H / 2, (z0 + zl) / 2] })
+    treads.push({ g: boxG(W - 0.1, tread, U_LANDING), p: [0, half - tread / 2, -L / 2 + U_LANDING / 2] })
+    blocks.push({ g: boxG(W - 0.1, half - tread, U_LANDING), p: [0, (half - tread) / 2, -L / 2 + U_LANDING / 2] })
+    blocks.push({ g: boxG(U_GAP, height, z0 - zl), p: [0, height / 2, (z0 + zl) / 2] })
     // handrails 0.9 m above the treads on the outer sides and along the landing; balusters every step
     const rail: Part[] = []
     const ox = W / 2 - 0.05
@@ -2429,13 +2431,15 @@ export function Stairs({ v }: P) {
   const sides = wallSides({ walls: v.opts.walls })
   const W = u ? U_SIZE.len : 1
   const L = u ? U_SIZE.len2 : STAIR_L
+  const { w, l } = stairsSize(v.opts)
+  const height = v.opts.stairRise ?? FLOOR_H
   const wallH = fps ? WALL_H : plan || !innerFull ? WALL_INNER_H : WALL_H
   const sB = v.opts.variant === 'uRight' ? 1 : -1
   const walls = sides.map((sx) => <Box key={sx} size={[WALL_T, wallH, L]} position={[sx * (W / 2 + WALL_T / 2), wallH / 2, 0]} material={mat(C.wall)} />)
   if (u) {
-    const g = uStairsGeometry(sB, sides.includes(-sB), sides.includes(sB))
+    const g = uStairsGeometry(sB, sides.includes(-sB), sides.includes(sB), height)
     return (
-      <group>
+      <group scale={[w / W, 1, l / L]}>
         <M g={g.treads} m={woodMat(C.kraft)} />
         <M g={g.blocks} m={mat(C.offWhite)} />
         <M g={g.rail} m={vcMat(0.6)} />
@@ -2443,9 +2447,9 @@ export function Stairs({ v }: P) {
       </group>
     )
   }
-  const g = stairsGeometry()
+  const g = stairsGeometry(height)
   return (
-    <group>
+    <group scale={[w / W, 1, l / L]}>
       <M g={g.treads} m={woodMat(C.kraft)} />
       <M g={g.risers} m={mat(C.offWhite)} />
       <M g={g.stringers} m={mat(C.white)} />
