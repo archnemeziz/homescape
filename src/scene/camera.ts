@@ -55,7 +55,7 @@ function readRoofStyle(): Record<string, RoofStyle> {
 
 /** Saved street life choice (all on when missing) */
 function readStreet(): StreetKinds {
-  const all = { cars: true, walkers: true, kids: true }
+  const all = { cars: true, walkers: false, kids: false }
   try {
     const v = JSON.parse(readPref(STREET_KEY) ?? 'null') as Partial<StreetKinds> | null
     return v && typeof v === 'object' ? { ...all, ...v } : all
@@ -154,7 +154,7 @@ export const useView = create<ViewState>()((set, get) => ({
   leftDrag: readLeftDrag(),
   lite: readPref(LITE_KEY) === '1',
   innerWalls: readPref(INNER_KEY) === 'low' ? 'low' : 'full',
-  people: readPref(PEOPLE_KEY) !== '0',
+  people: readPref(PEOPLE_KEY) === '1',
   street: readStreet(),
   residents: Math.min(4, Math.max(1, Number(readPref(RESIDENTS_KEY)) || 2)),
   lowerFloors: readPref(LOWER_KEY) !== '0',

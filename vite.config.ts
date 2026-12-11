@@ -4,6 +4,25 @@ import tailwindcss from '@tailwindcss/vite'
 import react from '@vitejs/plugin-react'
 import { defineConfig, loadEnv, type Plugin, type ProxyOptions } from 'vite'
 
+// HA ingress apps share a browser origin, and frontend user data is shared across add-ons.
+// Only rewrite storage identifiers, never file-format markers or HA's own authentication keys.
+function testStorage(): Plugin {
+  const keys = new Set((
+    'auth capture connection floor-plans heating-overlay hint-controls inner-walls labels lang layout-v1 left-drag-v2 lite ' +
+    'lower-floors overview-small panel people plan plan-backups plan-unreadable residents roof-style roof-v2 sample-lang ' +
+    'site-intro sound standalone-asked street sync sync-backup sync-yedek units weather-entity'
+  ).split(' '))
+  return {
+    name: 'homescape-test-storage',
+    enforce: 'pre',
+    transform(code, id) {
+      if (!id.replaceAll('\\', '/').includes('/src/') || !code.includes('homescape-')) return null
+      return code.replace(/(['"`])homescape-([a-z0-9-]+)\1/g, (literal, quote: string, key: string) =>
+        keys.has(key) ? quote + 'homescape-test-' + key + quote : literal)
+    },
+  }
+}
+
 /**
  * Development: writes the active plan of a browser to a local file (.homescape-dump/plan-<browser>.json; ignored by git),
  * to read the plan from your own browser while debugging. The data never leaves the machine; it runs only in the dev
@@ -92,7 +111,7 @@ export default defineConfig(({ mode }) => {
   return {
     // Relative paths: so it also works under the sub path of the Home Assistant app (ingress).
     base: './',
-    plugins: [react(), tailwindcss(), planDump(), pdfLicenses(), ...(mode === 'site' ? [siteMeta()] : [])],
+    plugins: [testStorage(), react(), tailwindcss(), planDump(), pdfLicenses(), ...(mode === 'site' ? [siteMeta()] : [])],
     resolve: { alias: { '@': fileURLToPath(new URL('./src', import.meta.url)) } },
     define: { __HA_PROXY_TARGET__: JSON.stringify(target) },
     server: { port: 5190, strictPort: true, proxy },
