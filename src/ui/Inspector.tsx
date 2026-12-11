@@ -8,7 +8,8 @@ import { BEAM, BODY_COLORS, CATALOG, CONSOLE_LEN, consoleModel, GARAGE_DOOR, gar
 import { kindFor, modelName, variantFor } from '@/model/generate'
 import { doorSides, isOutdoor, isStreetSurface, rectsOf, openingMaxWidth, openingWallRun, ownsItem, roomArea, roomAt, WALL_IN, wallLengthAt, wallSnap, type Side } from '@/model/geometry'
 import { groupFamily, groupMates, heatingSummary } from '@/model/groups'
-import { activeHomeId, activeLevel, homesOf, useLayout } from '@/model/layoutStore'
+import { activeHomeId, activeLevel, homesOf, levelName, useLayout } from '@/model/layoutStore'
+import { levelBase } from '@/model/levelHeights'
 import { usePlacement } from '@/model/placement'
 import { maxWidth, PANEL_DEFAULT, usePanel } from './panelState'
 import { checkItem, isWallMounted, MOUNTABLE, mountRange, overlapsRoom, SURFACE_Y, surfaceAt, wallTop } from '@/model/rules'
@@ -458,6 +459,25 @@ function tvHeight(item: Item, variant: string) {
   return variant === 'wall' || !level ? undefined : surfaceAt(level.items, item.x, item.z, item.id)?.y
 }
 
+/** Changing a destination is deliberate. A deleted or lowered slab stays visible as an invalid choice until replaced. */
+function StairDestination({ item }: { item: Item }) {
+  const source = useLayout(activeLevel)
+  const levels = useLayout((s) => s.layout?.levels)
+  if (!source || !levels) return null
+  const higher = levels.filter((l) => levelBase(l) > levelBase(source)).sort((a, b) => levelBase(a) - levelBase(b))
+  const target = item.targetLevelId
+  return (
+    <label className="grid gap-1.5">
+      <span className="text-[12px] font-semibold text-ink-2">{t('Stair destination')}</span>
+      <select id="stair-target-level" value={target ?? ''} onChange={(e) => useLayout.getState().updateItem(item.id, { targetLevelId: e.target.value || undefined })} className="min-h-10 rounded-xl border border-line bg-surface px-3 text-[13px]">
+        <option value="">{source.baseHeight == null && !source.viewGroup ? t('Automatic (next storey)') : t('No destination')}</option>
+        {target && !higher.some((l) => l.id === target) && <option value={target} disabled>{t('Unavailable destination: {id}', { id: target })}</option>}
+        {higher.map((l) => <option key={l.id} value={l.id}>{levelName(l)}</option>)}
+      </select>
+    </label>
+  )
+}
+
 /** Settings of items like desks and cabinets: length, drawers, top and body color. */
 function FurnitureOptions({ item }: { item: Item }) {
   const opt = OPTIONS[item.kind]
@@ -634,6 +654,7 @@ function FurnitureOptions({ item }: { item: Item }) {
       {item.kind === 'stairs' && (
         // Walls along the stairs' long sides (model/stairs.ts): items stand against them, walking is blocked
         <div className="grid gap-1.5">
+          <StairDestination item={item} />
           <span className="text-[12px] font-semibold text-ink-2">{t('Walls')}</span>
           <div className="flex gap-1.5">
             {(
