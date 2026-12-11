@@ -31,6 +31,7 @@ import { ACTIVE_LEVEL, useFps } from './fps'
 import { People } from './People'
 import { Pets } from './Pets'
 import { StreetLife } from './StreetLife'
+import { UnderfloorHeatingLayer } from './UnderfloorHeatingLayer'
 import { computeRoomLights, HS_MAX, setRoomLights } from './roomLights'
 import { RoomMesh } from './RoomMesh'
 import { Roofs } from './Roofs'
@@ -531,6 +532,7 @@ const relatedOf = (it: Item, entities: Record<string, HassEntity>) =>
 function Levels({ night }: { night: boolean }) {
   const layout = useLayout((s) => s.layout)
   const level = useLayout((s) => activeLevel(s))
+  const heating = useView((s) => s.heatingOverlay)
   const lower = useView((s) => s.lowerFloors)
   const fps = useView((s) => s.fps)
   const entities = useHa((s) => s.entities)
@@ -558,6 +560,7 @@ function Levels({ night }: { night: boolean }) {
             } : undefined}
           >
             {l.rooms.filter((r) => !isStreetRoom(r)).map(room)}
+            {active && heating && l.underfloorHeating && <UnderfloorHeatingLayer overlay={l.underfloorHeating} />}
             <group name="street" position-y={-street}>
               {l.rooms.filter(isStreetRoom).map(room)}
             </group>

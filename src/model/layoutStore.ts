@@ -12,7 +12,8 @@ import { edgePatch, shiftItemsWithEdge, type Edge } from './resize'
 import { uid } from './ids'
 import { buildingBase, clampFloor } from './apartment'
 import { isSide, withWalls, type WallState } from './walls'
-import type { DashboardLayout, Item, ItemKind, Layout, Level, Rect, Room, Selection } from './types'
+import type { DashboardLayout, Item, ItemKind, Layout, Level, Rect, Room, Selection, UnderfloorHeating } from './types'
+import { hasHeatingOverlay } from './underfloorHeating'
 
 /*
  * House plan state: plan, selection, mode, tool and undo / redo history.
@@ -49,7 +50,7 @@ const HISTORY = 60
 
 const STORE_KEY = 'homescape-layout-v1'
 /** Format of saved plans; plans in Home Assistant carry it too (ha/planSync.ts) */
-export const STORE_VERSION = 9
+export const STORE_VERSION = 10
 
 /** Writes a copy of the raw record to a separate key (silently skipped when storage is unavailable). */
 function keepCopy(key: string, raw: string | null) {
@@ -204,6 +205,7 @@ interface LayoutState {
   /** Adds a level (on top, or a basement with below) and switches to it; copyRooms copies the current level's rooms (except gardens). */
   addLevel: (opts?: { below?: boolean; copyRooms?: boolean }) => string | null
   setLevel: (id: string) => void
+  setUnderfloorHeating: (overlay: UnderfloorHeating | undefined) => void
   renameLevel: (id: string, name: string) => void
   /** Compass direction of the top of the plan (degrees, 0 north): the sun's angle relative to the house (Layout.up). */
   setBearing: (deg: number) => void
@@ -271,7 +273,7 @@ export function migrateLayout(layout: Layout, from: number): Layout {
   // that cannot read Room.open from writing over a plan that has it (ha/planSync.ts).
   // 7: half walls (Room.half), the same way: nothing to convert.
   // 8: apartment mode (Layout.apartment), the same way: older plans are houses.
-  // 9: shifted slabs, simultaneous view groups and linked stairs. All fields are optional; old floors keep their numbered heights.
+  // 9: either feature branch adds optional slab or heating data. 10 supports both; no conversion is needed.
   return lay
 }
 
@@ -306,7 +308,7 @@ export const useLayout = create<LayoutState>()(
 
         clearAll: () => {
           const { layout } = get()
-          const hasContent = layout?.levels.some((l) => l.rooms.length || l.items.length)
+          const hasContent = layout?.levels.some((l) => l.rooms.length || l.items.length || hasHeatingOverlay(l.underfloorHeating))
           if (layout && hasContent) set({ backup: { layout, at: new Date().toISOString() } })
           get().setLayout(emptyLayout())
           set({ mode: 'edit', tool: 'select' })
@@ -553,6 +555,7 @@ export const useLayout = create<LayoutState>()(
           set({ homes: homesOf(get()).filter((h) => h.id !== id) })
         },
 
+        setUnderfloorHeating: (overlay) => change((l) => ({ ...l, underfloorHeating: overlay })),
         addLevel: (opts = {}) => {
           const { layout, past } = get()
           const cur = activeLevel(get())

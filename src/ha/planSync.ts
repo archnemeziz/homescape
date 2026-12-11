@@ -4,6 +4,7 @@ import { t } from '@/i18n'
 import { activeHomeId, homesOf, importLayout, migrateLayout, STORE_VERSION, useLayout, type HomeEntry } from '@/model/layoutStore'
 import { usePlacement } from '@/model/placement'
 import type { Layout } from '@/model/types'
+import { hasHeatingOverlay } from '@/model/underfloorHeating'
 import { useView } from '@/scene/camera'
 import { useHa } from './store'
 import type { HaSource } from './types'
@@ -169,11 +170,11 @@ export const planSize = (homes: SyncHome[]) => ({
   rooms: levelsOf(homes).reduce((a, l) => a + l.rooms.length, 0),
   items: levelsOf(homes).reduce((a, l) => a + l.items.length, 0),
 })
-const hasContent = (homes: SyncHome[]) => levelsOf(homes).some((l) => l.rooms.length || l.items.length)
+const hasContent = (homes: SyncHome[]) => levelsOf(homes).some((l) => l.rooms.length || l.items.length || hasHeatingOverlay(l.underfloorHeating))
 
 /** All ids created in one go: the plan was generated, nobody worked on it */
 function looksGenerated(homes: SyncHome[]) {
-  if (homes.length > 1) return false
+  if (homes.length > 1 || levelsOf(homes).some((l) => hasHeatingOverlay(l.underfloorHeating))) return false
   const ts: number[] = []
   for (const l of levelsOf(homes))
     for (const x of [l, ...l.rooms, ...l.items]) {

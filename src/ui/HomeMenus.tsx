@@ -10,6 +10,7 @@ import { activeHomeId, activeLevel, homesOf, levelName, useLayout } from '@/mode
 import { type RoofMode, type RoofStyle, useView } from '@/scene/camera'
 import { floorNumber, t, tn } from '@/i18n'
 import { buildingBase, isApartment } from '@/model/apartment'
+import { hasHeatingOverlay, validUnderfloorHeating } from '@/model/underfloorHeating'
 
 /** Roof display options */
 const ROOF_MODES: [RoofMode, string][] = [
@@ -266,6 +267,7 @@ export function FloorSwitcher() {
   const active = useLayout((s) => activeLevel(s))
   const mode = useLayout((s) => s.mode)
   const lower = useView((s) => s.lowerFloors)
+  const heating = useView((s) => s.heatingOverlay)
   const roof = useView((s) => s.roof)
   const homeId = useLayout((s) => activeHomeId(s))
   const roofStyle = useView((s) => s.roofStyle[homeId] ?? 'tile')
@@ -275,6 +277,27 @@ export function FloorSwitcher() {
   const ref = useDismiss(open, () => setOpen(false))
   if (!levels || !active) return null
   const L = () => useLayout.getState()
+  async function importHeating(file: File) {
+    const floor = active
+    if (!floor) return
+    let data: unknown
+    try {
+      if (file.size > 1_000_000) throw new RangeError()
+      data = JSON.parse(await file.text())
+      if (!validUnderfloorHeating(data)) throw new TypeError()
+    } catch {
+      useHa.setState({ notice: t('Invalid heating overlay file.') })
+      return
+    }
+    // A file read must not apply to a different home, floor, or a floor that changed in the meantime.
+    const s = L()
+    if (activeHomeId(s) !== homeId || activeLevel(s) !== floor || s.mode !== 'edit') return
+    if (floor.underfloorHeating && !window.confirm(t('Replace the heating overlay on this floor?'))) return
+    const hasData = hasHeatingOverlay(data)
+    s.setUnderfloorHeating(hasData ? data : undefined)
+    if (hasData) useView.getState().setHeatingOverlay(true)
+    setOpen(false)
+  }
   // Top to bottom: the highest floor first in the menu (like elevator buttons)
   const sorted = [...levels].sort((a, b) => (b.elevation ?? 0) - (a.elevation ?? 0))
   const add = (below: boolean) => {
@@ -300,7 +323,7 @@ export function FloorSwitcher() {
         <ChevronDown size={14} className="hidden shrink-0 text-ink-3 sm:block" />
       </button>
       {open && (
-        <div className={menu} role="menu" aria-label={t('Floors')}>
+        <div className={`${menu} max-h-[calc(100dvh-6rem)] overflow-y-auto`} role="menu" aria-label={t('Floors')}>
           <p className="px-2 pb-1 pt-0.5 font-mono text-[10px] font-medium uppercase tracking-wider text-ink-3">{t('Floors')}</p>
           {sorted.map((l) =>
             editing === l.id ? (
@@ -367,6 +390,22 @@ export function FloorSwitcher() {
             <input type="checkbox" checked={lower} onChange={(e) => useView.getState().setLowerFloors(e.target.checked)} />
             {t('Show lower floors below')}
           </label>
+          {hasHeatingOverlay(active.underfloorHeating) && (
+            <label className="flex min-h-9 items-center gap-2 px-2.5 text-[12.5px] text-ink-2">
+              <input id="heating-overlay-toggle" type="checkbox" checked={heating} onChange={(e) => useView.getState().setHeatingOverlay(e.target.checked)} />
+              {t('Underfloor heating')}
+            </label>
+          )}
+          {mode === 'edit' && (
+            <label className={`${row(false)} cursor-pointer focus-within:ring-2 focus-within:ring-brand`}>
+              <input type="file" id="heating-overlay-import" className="sr-only" accept=".json,application/json" onChange={(e) => {
+                const file = e.target.files?.[0]
+                e.target.value = ''
+                if (file) void importHeating(file)
+              }} />
+              {t('Import heating overlay')}
+            </label>
+          )}
           {/* Roof (scene/Roofs.tsx): on Auto it shows from afar and comes off when zooming in */}
           {!flat && (
             <div className="grid gap-1.5 px-2.5 pb-1 pt-1.5">
