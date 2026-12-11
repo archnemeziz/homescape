@@ -11,6 +11,7 @@ import { isDefault as isDefaultDashboard } from './dashboardLayout'
 import { edgePatch, shiftItemsWithEdge, type Edge } from './resize'
 import { uid } from './ids'
 import { buildingBase, clampFloor } from './apartment'
+import { levelBase, sameView } from './levelHeights'
 import { isSide, withWalls, type WallState } from './walls'
 import type { DashboardLayout, Item, ItemKind, Layout, Level, Rect, Room, Selection } from './types'
 
@@ -205,6 +206,8 @@ interface LayoutState {
   addLevel: (opts?: { below?: boolean; copyRooms?: boolean }) => string | null
   setLevel: (id: string) => void
   renameLevel: (id: string, name: string) => void
+  setLevelHeight: (metres?: number) => void
+  groupLevelWith: (peerId: string | null) => void
   /** Compass direction of the top of the plan (degrees, 0 north): the sun's angle relative to the house (Layout.up). */
   setBearing: (deg: number) => void
   /** Makes the home a flat on this building floor, or a house again with null (Layout.apartment; one undo step). */
@@ -585,6 +588,38 @@ export const useLayout = create<LayoutState>()(
           const { layout, past } = get()
           if (!layout || !name.trim()) return
           set({ layout: { ...layout, levels: layout.levels.map((l) => (l.id === id ? { ...l, name: name.trim() } : l)) }, past: [...past, layout].slice(-HISTORY), future: [] })
+        },
+        setLevelHeight: (metres) => {
+          const current = activeLevel(get())
+          if (!current || (metres !== undefined && !Number.isFinite(metres))) return
+          const height = metres === levelBase({ elevation: current.elevation }) ? undefined : metres
+          if (current.baseHeight === height) return
+          change((l) => {
+            if (height !== undefined) return { ...l, baseHeight: height }
+            const { baseHeight: _, ...rest } = l
+            return rest
+          })
+        },
+        groupLevelWith: (peerId) => {
+          const { layout, past } = get()
+          const current = activeLevel(get())
+          if (!layout || !current) return
+          const peer = layout.levels.find((l) => l.id === peerId)
+          if (peerId !== null ? !peer || sameView(current, peer) : !current.viewGroup) return
+          const existingGroup = typeof peer?.viewGroup === 'string' && peer.viewGroup.trim() ? peer.viewGroup : undefined
+          const group = peer ? existingGroup ?? uid('view') : undefined
+          // Leaving a pair also unlinks its other member, so it remains an ordinary standalone floor.
+          const oldPeers = current.viewGroup ? layout.levels.filter((l) => l.id !== current.id && sameView(current, l)) : []
+          const levels = layout.levels.map((l) => {
+            if (oldPeers.length === 1 && l.id === oldPeers[0].id) {
+              const { viewGroup: _, ...rest } = l
+              return rest
+            }
+            if (l.id !== current.id && l.id !== peer?.id) return l
+            const { viewGroup: _, ...rest } = l
+            return group ? { ...rest, viewGroup: group } : rest
+          })
+          set({ layout: { ...layout, levels }, past: [...past, layout].slice(-HISTORY), future: [] })
         },
         setBearing: (deg) => {
           const { layout, past } = get()

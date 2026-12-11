@@ -10,6 +10,9 @@ import { activeHomeId, activeLevel, homesOf, levelName, useLayout } from '@/mode
 import { type RoofMode, type RoofStyle, useView } from '@/scene/camera'
 import { floorNumber, t, tn } from '@/i18n'
 import { buildingBase, isApartment } from '@/model/apartment'
+import { levelBase, sameView } from '@/model/levelHeights'
+import { formatLength, useUnits } from '@/model/units'
+import { LengthField } from './LengthField'
 
 /** Roof display options */
 const ROOF_MODES: [RoofMode, string][] = [
@@ -258,6 +261,7 @@ function ExampleHomes({ resetAsk, setResetAsk, close }: { resetAsk: boolean; set
 }
 
 export function FloorSwitcher() {
+  const units = useUnits()
   const [open, setOpen] = useState(false)
   const [editing, setEditing] = useState<string | null>(null)
   const [copy, setCopy] = useState(true)
@@ -276,7 +280,8 @@ export function FloorSwitcher() {
   if (!levels || !active) return null
   const L = () => useLayout.getState()
   // Top to bottom: the highest floor first in the menu (like elevator buttons)
-  const sorted = [...levels].sort((a, b) => (b.elevation ?? 0) - (a.elevation ?? 0))
+  const sorted = [...levels].sort((a, b) => levelBase(b) - levelBase(a))
+  const peer = levels.find((l) => l.id !== active.id && sameView(l, active))
   const add = (below: boolean) => {
     const id = L().addLevel({ below, copyRooms: copy })
     if (!id) return
@@ -300,7 +305,7 @@ export function FloorSwitcher() {
         <ChevronDown size={14} className="hidden shrink-0 text-ink-3 sm:block" />
       </button>
       {open && (
-        <div className={menu} role="menu" aria-label={t('Floors')}>
+        <div className={`${menu} max-h-[calc(100dvh-5rem)] overflow-y-auto`} role="menu" aria-label={t('Floors')}>
           <p className="px-2 pb-1 pt-0.5 font-mono text-[10px] font-medium uppercase tracking-wider text-ink-3">{t('Floors')}</p>
           {sorted.map((l) =>
             editing === l.id ? (
@@ -326,6 +331,7 @@ export function FloorSwitcher() {
                 >
                   <span className="grid size-6 shrink-0 place-items-center rounded-md bg-surface-2 font-mono text-[11px] font-semibold">{(l.elevation ?? 0) + base === 0 ? t('G') : (l.elevation ?? 0) + base < 0 ? t('B{number}', { number: -((l.elevation ?? 0) + base) }) : floorNumber((l.elevation ?? 0) + base)}</span>
                   <span className="truncate">{levelName(l)}</span>
+                  {l.baseHeight != null && <span className="shrink-0 text-[11px] text-ink-3" title={t('Slab height from ground')}>{formatLength(levelBase(l), units, 2)}</span>}
                   <span className="ml-auto shrink-0 text-[11px] font-normal text-ink-3">{tn(l.rooms.length, '{count} room', '{count} rooms')}</span>
                 </button>
                 {mode === 'edit' && (
@@ -351,6 +357,28 @@ export function FloorSwitcher() {
             ),
           )}
           <div className="my-1 h-px bg-line" />
+          {mode === 'edit' && (
+            <details className="mx-1 rounded-xl bg-surface-2 px-2.5 py-2" key={active.id}>
+              <summary id="floor-split-settings" className="cursor-pointer text-[12.5px] font-semibold">{t('Split-level settings')}</summary>
+              <div className="mt-2 grid gap-2">
+                <LengthField id="floor-base-height" label={t('Slab height from ground')} value={levelBase(active)} signed onCommit={(m) => L().setLevelHeight(m)} />
+                {active.baseHeight != null && <button type="button" className="justify-self-start text-xs text-brand" onClick={() => L().setLevelHeight()}>{t('Restore default height')}</button>}
+                <label className="grid gap-1 text-[11px] text-ink-3">
+                  {t('Show together with')}
+                  <select
+                    id="floor-view-peer"
+                    className="min-h-9 w-full rounded-lg border border-line bg-surface px-2 text-[13px] text-ink"
+                    value={peer ? `level:${peer.id}` : active.viewGroup ? 'unpaired' : ''}
+                    onChange={(e) => L().groupLevelWith(e.target.value ? e.target.value.slice(6) : null)}
+                  >
+                    <option value="">{t('None')}</option>
+                    {!peer && active.viewGroup && <option value="unpaired" disabled>{active.viewGroup}</option>}
+                    {sorted.filter((l) => l.id !== active.id).map((l) => <option key={l.id} value={`level:${l.id}`}>{levelName(l)}</option>)}
+                  </select>
+                </label>
+              </div>
+            </details>
+          )}
           <button type="button" id="floor-add-up" className={row(false)} onClick={() => add(false)}>
             <Plus size={15} className="text-brand" />
             {t('Add a floor above')}
