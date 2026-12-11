@@ -56,6 +56,8 @@ entities; you shape it further directly in 3D.
 - **Start from a floor plan** (beta): turn a picture, PDF or SVG of your floor plan into rooms, walls, doors and windows. You
   correct and check the result before anything is added, and the file never leaves your browser. See
   [importing a floor plan](docs/floor-plan-import.md).
+- **Underfloor heating overlay**: import pipe runs and manifold markers for a floor, then switch the drawing on or off
+  from the floor menu. See [underfloor heating overlays](docs/underfloor-heating.md).
 - **Houses and flats**: an apartment mode for a flat on any floor of a building, with the street far below and no roof.
 - **Walk through it**: a first-person mode with the real sun position, stairs between floors and doors that open.
 - **Life in the house**: people go where your motion, occupancy or presence sensors detect someone, watch TV, sleep at

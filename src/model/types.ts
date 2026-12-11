@@ -414,6 +414,12 @@ export interface Item {
   powerSource?: 'wired' | 'solar' | 'battery'
 }
 
+/** Independent pipe runs and manifold centers in the plan's horizontal coordinates, in metres. */
+export interface UnderfloorHeating {
+  runs: [number, number][][]
+  manifolds: { x: number; z: number }[]
+}
+
 /** A level (floor). */
 export interface Level {
   id: string
@@ -422,6 +428,7 @@ export interface Level {
   elevation?: number
   rooms: Room[]
   items: Item[]
+  underfloorHeating?: UnderfloorHeating
 }
 
 /**

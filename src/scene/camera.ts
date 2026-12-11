@@ -118,6 +118,7 @@ interface ViewState {
   lowerFloors: boolean
   /** Room names on the 3D view in view mode (remembered); edit mode always shows them with their size */
   labels: boolean
+  heatingOverlay: boolean
   /** Roof display (scene/Roofs.tsx). Remembered. */
   roof: RoofMode
   /** Roof type of the homes (by home id; tile when missing). Remembered. */
@@ -140,6 +141,7 @@ interface ViewState {
   setResidents: (n: number) => void
   setLowerFloors: (on: boolean) => void
   setLabels: (on: boolean) => void
+  setHeatingOverlay: (on: boolean) => void
   setRoof: (mode: RoofMode) => void
   setRoofStyle: (homeId: string, style: RoofStyle) => void
   setFps: (on: boolean) => void
@@ -149,6 +151,11 @@ interface ViewState {
 
 export const useView = create<ViewState>()((set, get) => ({
   plan: false,
+  heatingOverlay: readPref('homescape-heating-overlay') === '1',
+  setHeatingOverlay: (heatingOverlay) => {
+    writePref('homescape-heating-overlay', heatingOverlay ? '1' : '0')
+    set({ heatingOverlay })
+  },
   panKey: false,
   rotateKey: false,
   leftDrag: readLeftDrag(),
