@@ -2447,6 +2447,14 @@ export function Stairs({ v }: P) {
       </group>
     )
   }
+  if (v.opts.variant === 'exterior') {
+    const n = Math.min(48, Math.max(1, Math.round(Number.isFinite(v.opts.stepCount) ? v.opts.stepCount! : height / 0.17)))
+    const g = cached(`exterior-stair-${n}-${height}`, () => merge(Array.from({ length: n }, (_, i): Part => {
+      const top = height * (i + 1) / n
+      return { g: boxG(1, top, 1 / n), p: [0, top / 2, 0.5 - (i + 0.5) / n] }
+    })))
+    return <group scale={[w / W, 1, l / L]}><group scale={[W, 1, L]}><M g={g} m={mat('#a29d94')} /></group>{walls}</group>
+  }
   const g = stairsGeometry(height)
   return (
     <group scale={[w / W, 1, l / L]}>

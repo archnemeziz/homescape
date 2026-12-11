@@ -12,4 +12,8 @@ do not belong in this repository.
 
 For upstream review, use `feature/shifted-levels` and `feature/floor-heating` independently, not this packaging branch.
 Both start at the upstream schema 8 and independently guard their new fields with schema 9. Rebase the second feature after
-the first lands and advance its schema. This combined test edition uses schema 10.
+the first lands and advance its schema. Test release 1 used schema 10. Test release 2 writes schema 11 for optional
+foundation strips below a slab and references to exterior elements on neighboring levels. Old layouts do not need new fields.
+The outdoor stair shape draws solid masonry steps; it uses the real height to its target level and an optional measured `stepCount`.
+Use **Weather > Weather effects** to enable or disable scene weather without changing the entity or the displayed reading.
+It starts off in the test edition and remembers the choice in this browser.

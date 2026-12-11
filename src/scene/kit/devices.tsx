@@ -1343,11 +1343,11 @@ const _p = new THREE.Vector3()
 const _d = new THREE.Vector3()
 
 /** How tall the wall around a door/window is: low for interior walls and in plan view, cut on outer walls facing the camera. */
-function useWallHeight(ref: React.RefObject<THREE.Group | null>, interior: boolean, apply: (h: number) => void) {
+function useWallHeight(ref: React.RefObject<THREE.Group | null>, { interior, facadeOpening }: Pick<Visual, 'interior' | 'facadeOpening'>, apply: (h: number) => void) {
   const h = useRef(FULL_H)
   const invalidate = useThree((s) => s.invalidate)
   const innerFull = useView((s) => s.innerWalls === 'full')
-  useEffect(() => invalidate(), [interior, innerFull, invalidate])
+  useEffect(() => invalidate(), [interior, facadeOpening, innerFull, invalidate])
   useFrame((state, dt) => {
     const { camera } = state
     const g = ref.current
@@ -1355,7 +1355,7 @@ function useWallHeight(ref: React.RefObject<THREE.Group | null>, interior: boole
     let target = FULL_H
     // Full height in walk mode and while the roof is down (same as RoomMesh > Wall; otherwise the wall is full height but
     // the window stays at the cut height and disappears)
-    if (useView.getState().fps || roofView.covered) target = FULL_H
+    if (facadeOpening || useView.getState().fps || roofView.covered) target = FULL_H
     else if (useView.getState().plan) target = WALL_INNER_H
     else if (interior) target = innerFull ? FULL_H : WALL_INNER_H
     else {
@@ -1448,7 +1448,7 @@ function WallOpening({ v }: P) {
   const H = Math.min(OPENING_FULL_H, v.opts.len2 ?? OPENING_DOOR_H)
   const half = H <= HALF_WALL_H + 0.005
   const full = H >= OPENING_FULL_H - 0.005 || half
-  useWallHeight(root, v.interior, (h) => {
+  useWallHeight(root, v, (h) => {
     // Standing walls: the whole casing; a low or cut wall takes the casing down with it
     const top = h >= FULL_H - 0.001 ? H : Math.min(H, h)
     if (tall.current) tall.current.scale.y = Math.max(0.01, top / H)
@@ -1513,7 +1513,7 @@ function SlidingDoor({ v }: P) {
     },
     W,
   )
-  useWallHeight(root, v.interior, (h) => {
+  useWallHeight(root, v, (h) => {
     if (tall.current) tall.current.scale.y = Math.max(0.02, h / FULL_H)
   })
   // Glass is see-through in walk mode (the garden shows), light blue from above (same as Window)
@@ -1555,7 +1555,7 @@ function HingedDoor({ v }: P) {
   const passing = useDoorTraffic((s) => (v.at ? Boolean(s.open[doorKey(v.at.x, v.at.z)]) : false))
   const leaf = useEased(open || passing ? -Math.PI / 2 + 0.08 : 0)
   const lockColor = lock ? (lock === 'locked' ? C.alarm : C.ok) : C.sun
-  useWallHeight(root, v.interior, (h) => {
+  useWallHeight(root, v, (h) => {
     if (tall.current) tall.current.scale.y = Math.max(0.02, h / FULL_H)
   })
   return (
@@ -1845,7 +1845,7 @@ export function Window({ v }: P) {
   // Each sash of a double window: half the glass, less the post in the middle
   const hw = gw / 2 - 0.015
   // With a low wall the window is hidden; a thin glass line on top of the low wall stands in for it (floor plan mark).
-  useWallHeight(root, v.interior, (h) => {
+  useWallHeight(root, v, (h) => {
     const low = h < 1.2
     if (full.current) full.current.visible = !low
     if (glyph.current) {

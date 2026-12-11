@@ -3,7 +3,13 @@ import type { Level } from './types'
 /** Standard storey: wall 2.6 m plus slab 0.2 m. */
 export const FLOOR_H = 2.8
 
-type Slab = Pick<Level, 'id' | 'elevation' | 'baseHeight' | 'viewGroup'>
+type Slab = Pick<Level, 'id' | 'elevation' | 'baseHeight' | 'viewGroup' | 'foundation'>
+type Strip = NonNullable<Level['foundation']>[number]
+
+export function validFoundationStrip(s: Strip): boolean {
+  return Boolean(s && [s.x, s.z, s.w, s.d, s.bottom, s.top].every(Number.isFinite) &&
+    s.w > 0 && s.d > 0 && s.top <= 0 && s.top > s.bottom)
+}
 
 export function levelBase(level: Pick<Level, 'elevation' | 'baseHeight'>): number {
   return typeof level.baseHeight === 'number' && Number.isFinite(level.baseHeight) ? level.baseHeight : (level.elevation ?? 0) * FLOOR_H
@@ -28,6 +34,7 @@ export function groundHeight(levels: Slab[], focus: Slab, lower: boolean, walk: 
   for (const l of levels) {
     if ((sameView(l, focus) || (l.baseHeight != null && (l.elevation ?? 0) >= 0)) && drawsLevel(l, focus, lower, walk)) {
       ground = Math.min(ground, levelBase(l) - origin)
+      if (Array.isArray(l.foundation) && l.foundation.length <= 1024 && l.foundation.some(validFoundationStrip)) ground = Math.min(ground, -origin)
     }
   }
   return ground

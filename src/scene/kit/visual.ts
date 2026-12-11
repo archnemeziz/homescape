@@ -24,6 +24,8 @@ export interface Visual {
   related: HassEntity[]
   /** Door/window sits in a (low) interior wall shared by two rooms */
   interior: boolean
+  /** Draw the full opening when an uncut plinth displays it on another floor. */
+  facadeOpening?: boolean
   /** Door/window: hinge on the right, opens to the other side of the wall */
   hingeRight: boolean
   swingOut: boolean
@@ -73,6 +75,7 @@ export interface ItemOpts {
   walls?: 'left' | 'right' | 'both'
   /** Physical rise to a linked landing (m); derived from the two slabs, never persisted. */
   stairRise?: number
+  stepCount?: number
   /** Garden light: spotlight tilt and power source (a solar panel on top) */
   tilt?: number
   powerSource?: Item['powerSource']

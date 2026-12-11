@@ -318,6 +318,8 @@ export type ItemKind =
 export interface Item {
   id: string
   kind: ItemKind
+  /** Number of risers when a straight exterior stair was measured on site. */
+  stepCount?: number
   x: number
   z: number
   /** Height above the floor (like a monitor on a desk). Wall items give their own height. */
@@ -430,6 +432,12 @@ export interface Level {
   elevation?: number
   /** Absolute slab height in metres from ground datum. Missing: the numbered floor times the standard storey height. */
   baseHeight?: number
+  /** Rectangular plinth pieces below this slab; bottom/top are offsets from its base in metres. */
+  foundation?: (Rect & { bottom: number; top: number })[]
+  /** Local terrain recesses shown with this level. Grade is absolute, in the same metres as baseHeight. */
+  groundCuts?: (Rect & { grade: number })[]
+  /** Architectural elements to show at their real height when their source floor is otherwise hidden. */
+  exteriorContext?: { levelId: string; roomIds?: string[]; itemIds?: string[] }[]
   /** Levels sharing this nonempty name are shown together, with one active editing plane. */
   viewGroup?: string
   rooms: Room[]

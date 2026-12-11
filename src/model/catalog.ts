@@ -953,6 +953,7 @@ export const OPTIONS: Partial<
     variantLabel: t('Shape'),
     variants: [
       ['straight', t('Straight')],
+      ['exterior', t('Outdoor')],
       ['uLeft', t('U, turns left')],
       ['uRight', t('U, turns right')],
     ],

@@ -46,12 +46,13 @@ export function stairFootprint(it: Item): Stairwell {
 
 /** Only stairs landing on this slab cut its floor, even if several slabs share a storey. */
 export function stairwellsOf(levels: Level[], level: Level): Stairwell[] {
-  return levels.flatMap((source) => source.items.filter((it) => stairTarget(levels, source, it)?.id === level.id).map(stairFootprint))
+  // An outdoor flight meets the side of its landing, not a hole cut into it.
+  return levels.flatMap((source) => source.items.filter((it) => it.variant !== 'exterior' && stairTarget(levels, source, it)?.id === level.id).map(stairFootprint))
 }
 
 /** Holes in the ceiling opened by this level's stairs */
 export const ceilingHoles = (level: Level, levels: Level[]) =>
-  level.items.filter((it) => localRamp(level, it) || stairTarget(levels, level, it)).map((it) => stairFootprint(it).r)
+  level.items.filter((it) => it.variant !== 'exterior' && (localRamp(level, it) || stairTarget(levels, level, it))).map((it) => stairFootprint(it).r)
 
 const EPS = 1e-6
 

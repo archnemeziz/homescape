@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.5.0-test.2
+
+- The Weather picker can turn weather effects off without changing the reported weather. Effects start off in Homescape Test.
+- Raised slabs can display foundation walls, lowered ground, and exterior openings from another floor.
+- Outdoor stairs use solid steps and meet their landing without cutting a hole in it.
+
 ## 0.5.0
 
 - **Garden lights** ([#17](https://github.com/muratozturkdev/homescape/pull/17)): mushroom, contemporary LED, tiered and

@@ -48,6 +48,7 @@ interface Props {
    */
   levelId?: string
   still?: boolean
+  facadeOpening?: boolean
   /** How far below its floor it is drawn (m): an item on a flat's street (model/apartment.ts > dropFloors); 0 otherwise */
   drop?: number
 }
@@ -60,12 +61,12 @@ const busy = () => Boolean(usePlacement.getState().target) || cameraKey()
  * or its extra entities change.
  */
 export const ItemNode = memo(ItemNodeImpl, (a, b) => {
-  if (a.item !== b.item || a.entity !== b.entity || a.night !== b.night || a.still !== b.still || a.levelId !== b.levelId || a.drop !== b.drop) return false
+  if (a.item !== b.item || a.entity !== b.entity || a.night !== b.night || a.still !== b.still || a.levelId !== b.levelId || a.drop !== b.drop || a.facadeOpening !== b.facadeOpening) return false
   if (a.related === b.related) return true
   return a.related.length === b.related.length && a.related.every((e, i) => e === b.related[i])
 })
 
-function ItemNodeImpl({ item, entity, related, night, levelId, still = false, drop = 0 }: Props) {
+function ItemNodeImpl({ item, entity, related, night, levelId, still = false, drop = 0, facadeOpening = false }: Props) {
   const Comp = KIT[item.kind]
   // The item's floor (the active floor when not given)
   const lvOf = (s: Parameters<typeof activeLevel>[0]) => (levelId ? s.layout?.levels.find((l) => l.id === levelId) : activeLevel(s))
@@ -111,8 +112,8 @@ function ItemNodeImpl({ item, entity, related, night, levelId, still = false, dr
     return source && target ? levelBase(target) - levelBase(source) : undefined
   })
   const opts = useMemo(
-    () => ({ len, drawers, top, body, fedAt, shape, variant, cover, len2: openingHeight, led, ledEntity, intensity, mount, beam, sinkAt, sink, dishwasher, walls, stairRise, tilt, powerSource }),
-    [len, drawers, top, body, fedAt, shape, variant, cover, openingHeight, led, ledEntity, intensity, mount, beam, sinkAt, sink, dishwasher, walls, stairRise, tilt, powerSource],
+    () => ({ len, drawers, top, body, fedAt, shape, variant, cover, len2: openingHeight, led, ledEntity, intensity, mount, beam, sinkAt, sink, dishwasher, walls, stairRise, stepCount: item.stepCount, tilt, powerSource }),
+    [len, drawers, top, body, fedAt, shape, variant, cover, openingHeight, led, ledEntity, intensity, mount, beam, sinkAt, sink, dishwasher, walls, stairRise, item.stepCount, tilt, powerSource],
   )
   useCursor(hover && interactive && !busy())
   // If the quick on/off pill opens on this item, it is placed by this group's body (scene/QuickAnchor.tsx)
@@ -174,7 +175,7 @@ function ItemNodeImpl({ item, entity, related, night, levelId, still = false, dr
   })
 
   const v: Visual = useMemo(() => {
-    const opening = { related, interior, hingeRight, swingOut, fixed, double, free, edit, opts, at: { x: item.x, z: item.z, rot: item.rot, y: item.y } }
+    const opening = { related, interior, facadeOpening, hingeRight, swingOut, fixed, double, free, edit, opts, at: { x: item.x, z: item.z, rot: item.rot, y: item.y } }
     if (!entity) {
       // An unbound solar garden light turns on by itself at night (roomLights.ts lights the garden)
       const solar = item.kind === 'gardenLight' && opts.powerSource === 'solar' && !item.entityId && night
@@ -197,7 +198,7 @@ function ItemNodeImpl({ item, entity, related, night, levelId, still = false, dr
       open: open ? 1 : 0,
       openParts,
     }
-  }, [entity, item.entityId, item.kind, item.x, item.z, item.rot, item.y, night, related, interior, hingeRight, swingOut, fixed, double, free, edit, opts, intensity, open, openParts])
+  }, [entity, item.entityId, item.kind, item.x, item.z, item.rot, item.y, night, related, interior, facadeOpening, hingeRight, swingOut, fixed, double, free, edit, opts, intensity, open, openParts])
 
   const y = item.y ?? DEFAULT_Y[item.kind] ?? 0
   // The model is not re-rendered unless its look changes (selection, hover and floor change only update this node)

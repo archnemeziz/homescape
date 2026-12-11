@@ -1,15 +1,16 @@
 import { currentUnits, formatSize } from '@/model/units'
 import { useFrame, type ThreeEvent } from '@react-three/fiber'
-import { useRef, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import * as THREE from 'three'
 import { useHa } from '@/ha/store'
 import { t } from '@/i18n'
 import { rectsOf, snap } from '@/model/geometry'
+import { GROUND_HALF, groundCutVertices } from '@/model/groundCuts'
 import { activeLevel, FLOOR_H, useLayout } from '@/model/layoutStore'
 import { dropFloors } from '@/model/apartment'
 import { usePlacement } from '@/model/placement'
 import { magnetEdge, overlapsRoom } from '@/model/rules'
-import type { Rect, Room } from '@/model/types'
+import type { Level, Rect, Room } from '@/model/types'
 import { cameraApi, cameraKey, clickSlop, pointerKind, useView } from './camera'
 import { C } from './kit/palette'
 import { mat } from './kit/primitives'
@@ -93,7 +94,17 @@ function tintGround(m: THREE.MeshStandardMaterial, base: string) {
 }
 
 /** y: height of the ground plane (on an upper floor it drops to the ground floor level so the lower floors show). */
-export function Ground({ night, y = 0 }: { night: boolean; y?: number }) {
+export function Ground({ night, y = 0, origin = 0, cuts }: { night: boolean; y?: number; origin?: number; cuts?: Level['groundCuts'] }) {
+  const surfaceY = y - .125
+  const terrain = useMemo(() => {
+    const positions = cuts?.length ? groundCutVertices(cuts, origin + surfaceY) : undefined
+    if (!positions) return undefined
+    const geom = new THREE.BufferGeometry()
+    geom.setAttribute('position', new THREE.BufferAttribute(positions, 3))
+    geom.computeVertexNormals()
+    return geom
+  }, [cuts, origin, surfaceY])
+  useEffect(() => () => terrain?.dispose(), [terrain])
   const [draft, setDraft] = useState<Draft | null>(null)
   const drawing = useRef(false)
   const rooms = () => activeLevel(useLayout.getState())?.rooms ?? []
@@ -159,8 +170,8 @@ export function Ground({ night, y = 0 }: { night: boolean; y?: number }) {
   return (
     <group>
       <mesh
-        rotation-x={-Math.PI / 2}
-        position={[0, -0.125 + y, 0]}
+          rotation-x={terrain ? 0 : -Math.PI / 2}
+          position={[0, surfaceY, 0]}
         receiveShadow
         onPointerDown={onDown}
         onPointerMove={onMove}
@@ -176,9 +187,9 @@ export function Ground({ night, y = 0 }: { night: boolean; y?: number }) {
          * The edge lies beyond the camera's far plane (400 m): the fog grows with camera distance (Scene > FogRange), so the
          * edge of a 300 m ground poked out of the fog at low angles; now the ground is clipped where the fog is complete.
          */}
-        <planeGeometry args={[1200, 1200]} />
+          {terrain ? <primitive object={terrain} attach="geometry" /> : <planeGeometry args={[GROUND_HALF * 2, GROUND_HALF * 2]} />}
         {/* In walk mode a grassy world shows through the windows (light lavender in the bird's eye view) */}
-        <meshStandardMaterial ref={ground} roughness={1} />
+          <meshStandardMaterial ref={ground} roughness={1} polygonOffset={Boolean(terrain)} polygonOffsetFactor={1} polygonOffsetUnits={1} />
       </mesh>
       {draftRect && (
         <mesh

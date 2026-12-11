@@ -16,6 +16,14 @@ try {
   const level = (id, elevation, baseHeight) => ({ id, elevation, baseHeight, rooms: [], items: [] })
   const stairs = (id, x, targetLevelId) => ({ id, kind: 'stairs', x, z: 0, rot: 0, len: 1, len2: 4, targetLevelId })
   const near = (a, b) => assert.ok(Math.abs(a - b) < 1e-8, `${a} != ${b}`)
+  // An exterior approach reaches the landing from outside: it does not cut a ceiling or add stairwell rails.
+  const approach = level('path', 0, 0), porch = level('porch', 0, 1)
+  approach.items.push({ ...stairs('front', 2, porch.id), variant: 'exterior', stepCount: 6 })
+  const pair = [approach, porch]
+  assert.deepEqual(ceilingHoles(approach, pair), [])
+  assert.deepEqual(stairwellsOf(pair, porch), [])
+  assert.equal(walkStairs(walkFlights(pair, approach), 2, -1.99, .98).next, porch)
+  assert.equal(walkStairs(walkFlights(pair, porch), 2, 1.99, -.98).next, approach)
   const low = level('basement', -1, -2.64), garage = level('garage', 0, -1.2), main = level('main', 0, 0)
   const office = level('studio', 1, 1.65), upper = level('upper', 1, 3.15)
   const lg = stairs('low-garage', 1, garage.id), lm = stairs('low-main', 3, main.id), mu = stairs('main-upper', 8, upper.id)

@@ -40,6 +40,13 @@ This example shows two visible slabs, with no passage inferred:
 }
 ```
 
-The terrain is a flat cutaway below the visible wings, not surveyed or sloped ground. Wall heights remain standard; this models the height of each slab, not custom ceilings. Rooms on different levels do not automatically share walls or openings. Do not duplicate overlapping room volumes just to show one wing on two floors.
+The default terrain is a flat cutaway below the visible wings. Wall heights remain standard; this models the height of each slab, not custom ceilings. Rooms on different levels do not automatically share walls or openings.
 
-Home Assistant sync and multi-home backups use storage schema 9; older clients should not write these plans. A raw single-layout JSON file has no storage-schema guard: use a version supporting split levels to edit it.
+## Exterior plan fields (test edition)
+
+- On a raised level, `foundation` is an array of rectangles `{x,z,w,d,bottom,top}`. Bottom and top are metres **relative to that slab**, with `bottom < top <= 0`. Split the rectangles at windows and entrances; an unbroken rectangle is a solid wall.
+- A level's `groundCuts` contains rectangles `{x,z,w,d,grade}` for lowered areas. Grade is **absolute**, in the same datum as `baseHeight`. The lowest overlapping grade wins; unmarked land stays at the ordinary ground height. Up to 32 cuts can be visible at once. These are stepped surfaces, not a continuous terrain survey.
+- `exteriorContext` entries `{levelId,roomIds,itemIds}` reference outdoor rooms, stairs, doors or windows on another level. The references display those elements at their real heights without duplicating them or enabling device controls. Edit them on their original level.
+- An outdoor stair (`variant: "exterior"`) uses solid masonry steps and does not cut a hole in the destination landing. Optional `stepCount` specifies the measured number of risers.
+
+The combined test edition uses storage schema 11; older clients should not write these plans. A raw single-layout JSON file has no storage-schema guard: use a version supporting these fields to edit it.

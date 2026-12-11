@@ -9,7 +9,8 @@ import { drawsLevel, groundHeight, levelBase, sameView } from '@/model/levelHeig
 import { usePlacement } from '@/model/placement'
 import type { HassEntity } from '@/ha/types'
 import type { Item, Level, Room } from '@/model/types'
-import { rectsOf } from '@/model/geometry'
+import { isOutdoor, rectsOf } from '@/model/geometry'
+import { collectGroundCuts } from '@/model/groundCuts'
 import { setGridHoles } from '@/model/pets'
 import { stairwellsOf } from '@/model/stairwell'
 import { cameraApi, FOV, useView } from './camera'
@@ -34,6 +35,7 @@ import { StreetLife } from './StreetLife'
 import { UnderfloorHeatingLayer } from './UnderfloorHeatingLayer'
 import { computeRoomLights, HS_MAX, setRoomLights } from './roomLights'
 import { RoomMesh } from './RoomMesh'
+import { Foundation } from './Foundation'
 import { Roofs } from './Roofs'
 import { daylight, lightDebug, sunDirection, sunOf, sunStrength, sunWarmth, type RealSun } from './sun'
 import { useNight } from './useNight'
@@ -541,7 +543,12 @@ function Levels({ night }: { night: boolean }) {
   const shown = layout.levels.filter((l) => drawsLevel(l, level, lower, fps))
   return (
     <>
-      {shown.map((l) => {
+      {layout.levels.map((l) => {
+        const full = shown.includes(l)
+        const context = shown.flatMap(host => Array.isArray(host.exteriorContext) ? host.exteriorContext.filter(ref => ref?.levelId === l.id) : [])
+        if (!full && !context.length) return null
+        const rooms = full ? l.rooms : l.rooms.filter(r => isOutdoor(r) && context.some(c => Array.isArray(c.roomIds) && c.roomIds.includes(r.id)))
+        const items = full ? l.items : l.items.filter(it => ['door', 'window', 'garageDoor', 'stairs'].includes(it.kind) && context.some(c => Array.isArray(c.itemIds) && c.itemIds.includes(it.id)))
         const active = l.id === level.id
         const peer = !active && !fps && sameView(l, level)
         const street = streetFloors(layout, l) * FLOOR_H
@@ -559,12 +566,13 @@ function Levels({ night }: { night: boolean }) {
               useView.getState().request({ kind: 'house' })
             } : undefined}
           >
-            {l.rooms.filter((r) => !isStreetRoom(r)).map(room)}
+            {full && Array.isArray(l.foundation) && <Foundation strips={l.foundation} />}
+            {rooms.filter((r) => !isStreetRoom(r)).map(room)}
             {active && heating && l.underfloorHeating && <UnderfloorHeatingLayer overlay={l.underfloorHeating} />}
             <group name="street" position-y={-street}>
-              {l.rooms.filter(isStreetRoom).map(room)}
+              {rooms.filter(isStreetRoom).map(room)}
             </group>
-            {l.items.map((it) => (
+            {items.map((it) => (
               <ItemNode
                 key={it.id}
                 item={it}
@@ -573,6 +581,7 @@ function Levels({ night }: { night: boolean }) {
                 night={night}
                 levelId={l.id}
                 still={!active}
+                facadeOpening={!active && context.some(c => Array.isArray(c.itemIds) && c.itemIds.includes(it.id))}
                 drop={street && dropFloors(layout, l, it) * FLOOR_H}
               />
             ))}
@@ -599,6 +608,13 @@ function Contents() {
     if (!active || !s.layout) return 0
     return apartment ? -flat * FLOOR_H : groundHeight(s.layout.levels, active, lower, fps)
   })
+  const cutKey = useLayout(s => {
+    const active = activeLevel(s)
+    if (apartment || !active || !s.layout) return ''
+    const hosts = s.layout.levels.filter(l => Array.isArray(l.groundCuts) && l.groundCuts.length && drawsLevel(l, active, lower, fps))
+    return hosts.length ? JSON.stringify(collectGroundCuts(hosts)) : ''
+  })
+  const cuts = useMemo(() => cutKey ? JSON.parse(cutKey) as Level['groundCuts'] : undefined, [cutKey])
   const edit = useLayout((s) => s.mode === 'edit')
 
   if (!level) return null
@@ -613,7 +629,7 @@ function Contents() {
       <Pets />
       <StreetLife />
       <SoundScape />
-      <Ground night={night} y={groundY} />
+      <Ground night={night} y={groundY} origin={levelBase(level)} cuts={cuts} />
       {apartment && <ApartmentFacade />}
       <Levels night={night} />
       {edit && (
