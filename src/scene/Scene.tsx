@@ -5,6 +5,7 @@ import * as THREE from 'three'
 import { SoundScape } from '@/audio/SoundScape'
 import { useHa } from '@/ha/store'
 import { activeLevel, FLOOR_H, useLayout } from '@/model/layoutStore'
+import { drawsLevel, groundHeight, levelBase, sameView } from '@/model/levelHeights'
 import { usePlacement } from '@/model/placement'
 import type { HassEntity } from '@/ha/types'
 import type { Item, Level, Room } from '@/model/types'
@@ -30,7 +31,7 @@ import { ACTIVE_LEVEL, useFps } from './fps'
 import { People } from './People'
 import { Pets } from './Pets'
 import { StreetLife } from './StreetLife'
-import { computeRoomLights, setRoomLights } from './roomLights'
+import { computeRoomLights, HS_MAX, setRoomLights } from './roomLights'
 import { RoomMesh } from './RoomMesh'
 import { Roofs } from './Roofs'
 import { daylight, lightDebug, sunDirection, sunOf, sunStrength, sunWarmth, type RealSun } from './sun'
@@ -486,15 +487,27 @@ function SunDisc({ dir, at, warmth }: { dir: [number, number, number]; at: { x: 
 /** Computes the room lights from the lamps that are on (when the plan, HA state or day/night changes); daylight too in walk mode. */
 function RoomLightSync({ night, real }: { night: boolean; real: RealSun | null }) {
   const level = useLayout((s) => activeLevel(s))
-  // A flat's street lamps and garden lights are down on the street (model/apartment.ts)
-  const street = useLayout((s) => streetFloors(s.layout, activeLevel(s)) * FLOOR_H)
+  const layout = useLayout((s) => s.layout)
   const entities = useHa((s) => s.entities)
   const invalidate = useThree((s) => s.invalidate)
   useEffect(() => {
     const sky = real && !night ? { level: real.level, sun: real.dir, strength: real.strength } : undefined
-    setRoomLights(level ? computeRoomLights(level, entities, night, sky, street) : [])
+    const lights = level ? computeRoomLights(level, entities, night, sky, streetFloors(layout, level) * FLOOR_H) : []
+    // Keep the focused slab's lamps first within the shader budget; peers use the same world datum.
+    if (level?.viewGroup && layout) for (const peer of layout.levels) {
+      if (lights.length >= HS_MAX) break
+      if (peer.id === level.id || !sameView(peer, level)) continue
+      const dy = levelBase(peer) - levelBase(level)
+      const extra = computeRoomLights(peer, entities, night, sky, streetFloors(layout, peer) * FLOOR_H)
+      for (const light of extra.slice(0, HS_MAX - lights.length)) {
+        light.pos[1] += dy
+        if (light.y) light.y = [light.y[0] + dy, light.y[1] + dy]
+        lights.push(light)
+      }
+    }
+    setRoomLights(lights)
     invalidate()
-  }, [level, entities, night, real, street, invalidate])
+  }, [layout, level, entities, night, real, invalidate])
   return null
 }
 
@@ -522,19 +535,28 @@ function Levels({ night }: { night: boolean }) {
   const fps = useView((s) => s.fps)
   const entities = useHa((s) => s.entities)
   if (!layout || !level) return null
-  const e0 = level.elevation ?? 0
-  const shown = layout.levels.filter((l) => {
-    const e = l.elevation ?? 0
-    return l.id === level.id || fps || (lower && e < e0 && e >= 0)
-  })
+  const origin = levelBase(level)
+  const shown = layout.levels.filter((l) => drawsLevel(l, level, lower, fps))
   return (
     <>
       {shown.map((l) => {
         const active = l.id === level.id
+        const peer = !active && !fps && sameView(l, level)
         const street = streetFloors(layout, l) * FLOOR_H
         const room = (r: Room) => <RoomMesh key={r.id} room={r} rooms={l.rooms} level={active ? undefined : l} still={!active} drop={dropFloors(layout, l, r) * FLOOR_H} />
         return (
-          <group key={l.id} name={active ? ACTIVE_LEVEL : undefined} position-y={((l.elevation ?? 0) - e0) * FLOOR_H}>
+          <group
+            key={l.id}
+            name={active ? ACTIVE_LEVEL : undefined}
+            position-y={levelBase(l) - origin}
+            onClick={peer ? (event) => {
+              const s = useLayout.getState()
+              if (event.delta > 4 || event.button !== 0 || s.tool !== 'select' || usePlacement.getState().target) return
+              event.stopPropagation()
+              s.setLevel(l.id)
+              useView.getState().request({ kind: 'house' })
+            } : undefined}
+          >
             {l.rooms.filter((r) => !isStreetRoom(r)).map(room)}
             <group name="street" position-y={-street}>
               {l.rooms.filter(isStreetRoom).map(room)}
@@ -569,7 +591,11 @@ function Contents() {
   const fps = useView((s) => s.fps)
   const flat = useLayout((s) => streetFloors(s.layout, activeLevel(s)))
   const apartment = useLayout((s) => isApartment(s.layout))
-  const groundY = apartment ? -flat * FLOOR_H : lower || fps ? -Math.max(0, level?.elevation ?? 0) * FLOOR_H : 0
+  const groundY = useLayout((s) => {
+    const active = activeLevel(s)
+    if (!active || !s.layout) return 0
+    return apartment ? -flat * FLOOR_H : groundHeight(s.layout.levels, active, lower, fps)
+  })
   const edit = useLayout((s) => s.mode === 'edit')
 
   if (!level) return null

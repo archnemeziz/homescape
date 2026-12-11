@@ -3,7 +3,8 @@ import { useEffect, useMemo, useRef } from 'react'
 import * as THREE from 'three'
 import { isApartment } from '@/model/apartment'
 import { isOutdoor } from '@/model/geometry'
-import { activeHomeId, activeLevel, FLOOR_H, useLayout } from '@/model/layoutStore'
+import { activeHomeId, activeLevel, useLayout } from '@/model/layoutStore'
+import { drawsLevel, levelBase, sameView } from '@/model/levelHeights'
 import type { Level } from '@/model/types'
 import { cameraApi, roofView, useView } from './camera'
 import { markShadows } from './frame'
@@ -42,6 +43,7 @@ function sigOf(levels: Level[]) {
     levels.map((l) => [
       l.id,
       l.elevation ?? 0,
+      l.baseHeight, l.viewGroup,
       l.rooms.filter((r) => !isOutdoor(r)).map((r) => [r.x, r.z, r.w, r.d, r.parts ?? null]),
       l.items.filter((i) => i.kind === 'fireplace').map((i) => [i.x, i.z]),
     ]),
@@ -49,8 +51,7 @@ function sigOf(levels: Level[]) {
 }
 
 interface Entry {
-  id: string
-  elevation: number
+  level: Level
   geo: RoofGeo
   top: THREE.MeshStandardMaterial
   trim: THREE.MeshStandardMaterial
@@ -70,17 +71,16 @@ export function Roofs() {
     const levels = (useLayout.getState().layout?.levels ?? []).filter((l) => (l.elevation ?? 0) >= 0)
     const flat = style === 'concrete'
     return levels.flatMap((l) => {
-      const e = l.elevation ?? 0
       const geo = roofGeometry(
         l,
-        levels.filter((o) => (o.elevation ?? 0) > e),
+        levels.filter((o) => levelBase(o) > levelBase(l)),
         style,
       )
       if (!geo) return []
       const top = new THREE.MeshStandardMaterial({ color: flat ? SLAB : ROOF, roughness: flat ? 0.95 : 0.82, flatShading: true, transparent: true })
       const trim = new THREE.MeshStandardMaterial({ color: flat ? PARAPET : TRIM, roughness: flat ? 0.9 : 0.7, transparent: true, side: THREE.DoubleSide })
       const brick = new THREE.MeshStandardMaterial({ color: BRICK, roughness: 0.9, transparent: true })
-      return [{ id: l.id, elevation: e, geo, top, trim, brick, base: flat ? SLAB : ROOF, trimBase: flat ? PARAPET : TRIM }]
+      return [{ level: l, geo, top, trim, brick, base: flat ? SLAB : ROOF, trimBase: flat ? PARAPET : TRIM }]
     })
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [sig, style])
@@ -107,7 +107,6 @@ export function Roofs() {
   const focus = useView((s) => s.focus)
   // A flat (apartment mode) has no roof: the roofs stay lifted and hidden, the walls are never "covered"
   const flat = useLayout((s) => isApartment(s.layout))
-  const e0 = level?.elevation ?? 0
   const groups = useRef(new Map<string, THREE.Group>())
   const alpha = useRef(new Map<string, number>())
   const near = useRef(false)
@@ -124,10 +123,11 @@ export function Roofs() {
     const d = cameraApi.distance() ?? Infinity
     near.current = near.current ? d < limit * 1.15 : d < limit
     for (const en of entries) {
-      const g = groups.current.get(en.id)
-      if (!g) continue
+      const id = en.level.id
+      const g = groups.current.get(id)
+      if (!g || !level) continue
       // Whether this floor is drawn (same rule as Scene > Levels)
-      const drawn = fps || en.elevation === e0 || (lower && en.elevation < e0)
+      const drawn = drawsLevel(en.level, level, lower, fps)
       let want = false
       if (pref !== 'off' && drawn && !flat) {
         // Exposed roofs of lower floors (garage) follow the same rule: they lift when zooming in
@@ -135,15 +135,15 @@ export function Roofs() {
         // Lifts when zooming in (threshold: the home's diagonal; 15% hysteresis on the way back, so it does not flicker)
         else if (mode === 'view' && !plan && focus.kind === 'house' && !selected) want = !near.current
       }
-      const a0 = alpha.current.get(en.id)
+      const a0 = alpha.current.get(id)
       const a = a0 == null ? (want ? 1 : 0) : Math.max(0, Math.min(1, a0 + (want ? 1 : -1) * dt * 2.5))
-      alpha.current.set(en.id, a)
-      roofView.alpha[en.id] = a
+      alpha.current.set(id, a)
+      roofView.alpha[id] = a
       if (a0 !== a) changing = true
       g.visible = a > 0.01
-      g.position.y = (en.elevation - e0) * FLOOR_H + (1 - ease(a)) * 2.5
+      g.position.y = levelBase(en.level) - levelBase(level) + (1 - ease(a)) * 2.5
       en.top.opacity = en.trim.opacity = en.brick.opacity = ease(a)
-      if (en.elevation === e0 && a > 0.5) covered = true
+      if (sameView(en.level, level) && a > 0.5) covered = true
     }
     const snow = Math.round(weatherLight.snow * 200) / 200
     if (snowShown.current?.entries !== entries || snowShown.current.snow !== snow) {
@@ -166,10 +166,10 @@ export function Roofs() {
     <>
       {entries.map((en) => (
         <group
-          key={en.id}
+          key={en.level.id}
           ref={(g) => {
-            if (g) groups.current.set(en.id, g)
-            else groups.current.delete(en.id)
+            if (g) groups.current.set(en.level.id, g)
+            else groups.current.delete(en.level.id)
           }}
           visible={false}
         >

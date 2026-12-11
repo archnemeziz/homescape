@@ -5,6 +5,7 @@ import * as THREE from 'three'
 import { bounds } from '@/model/geometry'
 import { buildingBase } from '@/model/apartment'
 import { activeHomeId, activeLevel, FLOOR_H, useLayout } from '@/model/layoutStore'
+import { levelBase, viewRooms } from '@/model/levelHeights'
 import type { Layout } from '@/model/types'
 import { registerHomeFlight, type FlightRequest } from '@/ui/homeSwitch'
 import { cameraApi, flightDebug, homeFlight, useView } from './camera'
@@ -83,10 +84,10 @@ const v1 = new THREE.Vector3()
 function homeBox(layout: Layout | null, out: THREE.Box3) {
   const levels = layout?.levels ?? []
   const b = bounds(levels.flatMap((l) => l.rooms))
-  const elev = Math.max(0, ...levels.map((l) => l.elevation ?? 0))
-  const top = (elev + 1) * FLOOR_H + 4
+  const highest = Math.max(0, ...levels.map(levelBase))
+  const top = highest + FLOOR_H + 4
   const pad = 2 + top * 0.3
-  return out.set(v0.set(b.minX - pad, -(elev + buildingBase(layout)) * FLOOR_H - 0.5, b.minZ - pad), v1.set(b.maxX + pad, top, b.maxZ + pad))
+  return out.set(v0.set(b.minX - pad, -highest - buildingBase(layout) * FLOOR_H - 0.5, b.minZ - pad), v1.set(b.maxX + pad, top, b.maxZ + pad))
 }
 
 /** Whether the camera sees the box in this pose (without focus offset) */
@@ -138,7 +139,11 @@ function put(c: CameraControlsImpl, p: Pose) {
   void c.setFocalOffset(p.fx, p.fy, 0, false)
 }
 
-const homeRooms = () => activeLevel(useLayout.getState())?.rooms ?? []
+function homeRooms() {
+  const s = useLayout.getState()
+  const level = activeLevel(s)
+  return level && s.layout ? viewRooms(s.layout.levels, level) : []
+}
 
 /** During the flight the user's camera input is off and the distance limit is wide; restored afterwards */
 function hold(c: CameraControlsImpl, restore: Flight['restore']) {
@@ -170,7 +175,7 @@ export function HomeFlight() {
       // Also the framing of the target home when known (so the camera does not climb again while landing at a large home)
       const next = req.peek?.()
       const lv = next ? (next.levels.find((l) => (l.elevation ?? 0) === 0) ?? next.levels[0]) : null
-      const nextD = lv ? poseOf(cameraApi.framePose(lv.rooms, 0.4)).d : 0
+      const nextD = lv && next ? poseOf(cameraApi.framePose(viewRooms(next.levels, lv), 0.4)).d : 0
       const plan = useView.getState().plan
       // Top: the distance that shows both homes completely or one and a half times the current distance (capped so the fog stays within the far plane)
       const peak = { d: Math.min(200, Math.max(30, Math.max(from.d, fit.d, nextD) * 1.5)), polar: plan ? from.polar : PEAK_POLAR, az: fit.az }

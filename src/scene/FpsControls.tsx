@@ -8,14 +8,14 @@ import { t } from '@/i18n'
 import { toggle } from '@/ha/actions'
 import type { HassEntity } from '@/ha/types'
 import { roomAt } from '@/model/geometry'
-import { activeLevel, FLOOR_H, levelName, useLayout } from '@/model/layoutStore'
+import { activeLevel, levelName, useLayout } from '@/model/layoutStore'
 import { isApartment } from '@/model/apartment'
 import { itemName, itemStateLabel } from '@/ui/Bindings'
 import { cameraApi, useView } from './camera'
 import { useBins } from './bins'
 import { OPENS } from '@/model/containers'
 import { railEdges, stairwellsOf } from '@/model/stairwell'
-import { ACTIVE_LEVEL, buildColliders, EYE, indoorAt, resolve, RUN, spawnPoint, stairHeight, touchInput, useFps, WALK } from './fps'
+import { ACTIVE_LEVEL, buildColliders, EYE, indoorAt, resolve, RUN, spawnPoint, touchInput, useFps, WALK, walkFlights, walkStairs } from './fps'
 import { quickTarget } from '@/ui/quickState'
 
 /*
@@ -65,6 +65,7 @@ function FpsRig() {
   const invalidate = useThree((s) => s.invalidate)
   const level = useLayout((s) => activeLevel(s))
   const levels = useLayout((s) => s.layout?.levels)
+  const flights = useMemo(() => level && levels ? walkFlights(levels, level) : [], [level, levels])
   // A flat (apartment mode) is closed: its entrance door leads to the stairwell, which is not drawn
   const flat = useLayout((s) => isApartment(s.layout))
   // The stairwell edges other than the arrival end act like walls (model/stairwell.ts)
@@ -216,7 +217,7 @@ function FpsRig() {
     const s = st.current
     const L = useLayout.getState()
     const lv = activeLevel(L)
-    if (!lv) return
+    if (!lv || lv.id !== level?.id) return
     const dt = Math.min(delta, 0.1)
     const k = s.keys
     if (fpsTeleport.to) {
@@ -261,25 +262,12 @@ function FpsRig() {
       }
     }
 
-    // Stairs: climbs on stairs of this floor, descends when above stairs of the floor below; the floor changes past the halfway point
-    const e0 = lv.elevation ?? 0
-    const levels = L.layout?.levels ?? []
-    const up = levels.find((l) => (l.elevation ?? 0) === e0 + 1)
-    const down = levels.find((l) => (l.elevation ?? 0) === e0 - 1)
-    let target = 0
-    for (const it of lv.items) if (it.kind === 'stairs') target = Math.max(target, stairHeight(it, s.x, s.z) ?? 0)
-    if (!target && down) for (const it of down.items) if (it.kind === 'stairs') {
-      const hh = stairHeight(it, s.x, s.z)
-      if (hh != null) target = hh - FLOOR_H
-    }
-    if (target > FLOOR_H - 0.35 && up) {
-      L.setLevel(up.id)
-      s.h -= FLOOR_H
-      useHa.setState({ notice: `${levelName(up)}` })
-    } else if (target < -0.35 && down) {
-      L.setLevel(down.id)
-      s.h += FLOOR_H
-      useHa.setState({ notice: `${levelName(down)}` })
+    const { height: target, next, shift } = walkStairs(flights, s.x, s.z, s.h)
+    if (next) {
+      s.h -= shift
+      L.setLevel(next.id)
+      useFps.getState().setAim(null)
+      useHa.setState({ notice: levelName(next) })
     }
     const dh = target - s.h
     s.h = Math.abs(dh) < 0.002 ? target : s.h + dh * Math.min(1, dt * 12)
@@ -297,7 +285,7 @@ function FpsRig() {
 
     // Aim: ~10 times per second, the first visible object under the crosshair (does not see through walls)
     const now = state.clock.elapsedTime
-    if (now - s.aimAt > 0.1 || moving || looked) {
+    if (!next && (now - s.aimAt > 0.1 || moving || looked)) {
       s.aimAt = now
       ray.setFromCamera(center, state.camera)
       ray.camera = state.camera

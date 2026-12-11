@@ -6,6 +6,7 @@ import { HALF_WALL_H, inRoom, isOutdoor, rectBounds, rectsOf, runOpenings, shift
 import { useHa } from '@/ha/store'
 import { t } from '@/i18n'
 import { activeLevel, FLOOR_H, useLayout } from '@/model/layoutStore'
+import { levelBase } from '@/model/levelHeights'
 import { usePlacement } from '@/model/placement'
 import { magnetRoom, overlapsRoom } from '@/model/rules'
 import type { FloorMaterial, Layout, Level, Rect, Room } from '@/model/types'
@@ -436,16 +437,14 @@ export function RoomMesh({ room, level: fixed, still: stillProp, drop = 0 }: { r
   const plan = useView((s) => s.plan)
   const innerFull = useView((s) => s.innerWalls === 'full')
   const fps = useView((s) => s.fps)
-  // In first person walk mode indoor rooms get a ceiling; not over the stairs (stairwell)
-  const stairwell = useLayout((s) => (fixed ?? activeLevel(s))?.items.some((it) => it.kind === 'stairs' && inRoom(room, it.x, it.z)) ?? false)
+  const rects = useMemo(() => rectsOf(room), [room])
+  const overlaps = (r: Rect) => rects.some((q) => r.x < q.x + q.w && r.x + r.w > q.x && r.z < q.z + q.d && r.z + r.d > q.z)
   // Stairwells (model/stairwell.ts): the hole that stairs on the floor below open in this room's floor; the hole that
   // stairs in this room open in the ceiling (the ceiling is open there in walk mode)
   const wellSig = useLayout((s) => {
     const l = fixed ?? activeLevel(s)
     if (!l || !s.layout) return '[]'
-    const mine = rectsOf(room)
-    const hit = (r: Rect) => mine.some((q) => r.x < q.x + q.w && r.x + r.w > q.x && r.z < q.z + q.d && r.z + r.d > q.z)
-    return JSON.stringify(stairwellsOf(s.layout.levels, l).filter((w) => hit(w.r)))
+    return JSON.stringify(stairwellsOf(s.layout.levels, l).filter((w) => overlaps(w.r)))
   })
   const wells = useMemo(() => JSON.parse(wellSig) as Stairwell[], [wellSig])
   // Whether a floor is below: a band between floors under the exterior walls (the lower floor's wall ends at 2.6 m, the
@@ -453,9 +452,12 @@ export function RoomMesh({ room, level: fixed, still: stillProp, drop = 0 }: { r
   const stacked = useLayout((s) => {
     const l = fixed ?? activeLevel(s)
     const e = l?.elevation ?? 0
-    return e > 0 && Boolean(s.layout?.levels.some((o) => (o.elevation ?? 0) === e - 1))
+    return l && e > 0 && Boolean(s.layout?.levels.some((o) => (o.elevation ?? 0) === e - 1 && Math.abs(levelBase(l) - levelBase(o) - FLOOR_H) < 0.001))
   })
-  const ceilSig = useLayout((s) => (stairwell ? JSON.stringify(ceilingHoles(fixed ?? activeLevel(s)!)) : '[]'))
+  const ceilSig = useLayout((s) => {
+    const l = fixed ?? activeLevel(s)
+    return l && s.layout ? JSON.stringify(ceilingHoles(l, s.layout.levels).filter(overlaps)) : '[]'
+  })
   const ceilHoles = useMemo(() => JSON.parse(ceilSig) as Rect[], [ceilSig])
   // Wall runs and openings are selected by text signature: walls are not rebuilt while other items are dragged.
   const sig = useLayout((s) => {
@@ -481,7 +483,6 @@ export function RoomMesh({ room, level: fixed, still: stillProp, drop = 0 }: { r
     return JSON.stringify(wallRuns(me, wallNeighbors(l, me, s.layout), 'open', true).filter(mine))
   })
   const openRuns = useMemo(() => JSON.parse(openSig) as WallRun[], [openSig])
-  const rects = useMemo(() => rectsOf(room), [room])
   const kind = room.type ?? 'room'
   const outdoor = isOutdoor(room)
   // Edges for sidewalk curbs and pond stones: the curb on edges facing a road, grass, water or open space; for a pond all

@@ -57,6 +57,7 @@ entities; you shape it further directly in 3D.
   correct and check the result before anything is added, and the file never leaves your browser. See
   [importing a floor plan](docs/floor-plan-import.md).
 - **Houses and flats**: an apartment mode for a flat on any floor of a building, with the street far below and no roof.
+- **Split-level homes**: keep neighboring wings in one view at their measured slab heights. See [authoring a split-level plan](docs/shifted-levels.md).
 - **Walk through it**: a first-person mode with the real sun position, stairs between floors and doors that open.
 - **Life in the house**: people go where your motion, occupancy or presence sensors detect someone, watch TV, sleep at
   night and leave when the alarm is set to away; pets and visitors, street life outside, and the weather from your

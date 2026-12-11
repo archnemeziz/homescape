@@ -71,6 +71,8 @@ export interface ItemOpts {
   dishwasher?: Item['dishwasher']
   /** Stairs: walls along the long sides (Item.walls; model/stairs.ts) */
   walls?: 'left' | 'right' | 'both'
+  /** Physical rise to a linked landing (m); derived from the two slabs, never persisted. */
+  stairRise?: number
   /** Garden light: spotlight tilt and power source (a solar panel on top) */
   tilt?: number
   powerSource?: Item['powerSource']

@@ -1,17 +1,32 @@
 import { sizeOf } from './catalog'
 import { WALL_T, type Side as WallSide, type WallRun } from './geometry'
-import type { Item } from './types'
+import { FLOOR_H, levelBase } from './levelHeights'
+import type { Item, Level } from './types'
 
 /*
  * Stairs: straight (Item.variant unset or 'straight', 1 x 3.2 m) or U-shaped, a switchback with two flights and a half
- * landing (Item.variant 'uLeft' | 'uRight', the way it turns on the landing; 2.1 x 2.6 m). Both rise FLOOR_H (14 steps of
- * 0.2 m) to the floor above. Optional walls along the long sides (Item.walls 'left' | 'right' | 'both'): they render like
+ * landing (Item.variant 'uLeft' | 'uRight', the way it turns on the landing; 2.1 x 2.6 m). Both rise to their destination,
+ * normally FLOOR_H. Optional walls along the long sides (Item.walls 'left' | 'right' | 'both'): they render like
  * walls (kit/outdoor.tsx > Stairs), block walking (fps.ts, pets.ts) and items stand against their outer faces
  * (geometry.ts > wallSnap). Local frame: a straight flight climbs toward -z; a U flight climbs toward -z on its first side,
  * turns on the landing at the -z end and climbs back toward +z on the other side, arriving at the +z end.
  */
 
-export const STAIRS_H = 2.8
+/** Split slabs require an explicit landing. A broken or downhill link never guesses another destination. */
+export function stairTarget(levels: Level[], source: Level, stair: Item): Level | undefined {
+  if (stair.kind !== 'stairs') return undefined
+  if (stair.targetLevelId !== undefined) {
+    const target = levels.find((l) => l.id === stair.targetLevelId)
+    return target && levelBase(target) > levelBase(source) ? target : undefined
+  }
+  if (source.baseHeight != null || source.viewGroup) return undefined
+  return levels.find((l) => l.baseHeight == null && !l.viewGroup && (l.elevation ?? 0) === (source.elevation ?? 0) + 1)
+}
+
+/** Unlinked stairs on ordinary floors retain the old standalone ramp (e.g. while adding the next floor). */
+export function localRamp(source: Level, stair: Item): boolean {
+  return stair.kind === 'stairs' && stair.targetLevelId === undefined && source.baseHeight == null && !source.viewGroup
+}
 /** U stairs: width of a flight, gap (the spine wall) between the flights, depth of the landing */
 export const U_FLIGHT = 1
 export const U_GAP = 0.1
@@ -23,22 +38,23 @@ export const isUStairs = (it: Pick<Item, 'variant'>) => it.variant === 'uLeft' |
 export const uSecondSide = (it: Pick<Item, 'variant'>) => (it.variant === 'uRight' ? 1 : -1)
 
 /** Width (local x) and length (local z) of the stairs */
-export const stairsSize = (it: Pick<Item, 'len' | 'len2'>) => {
-  const [w, l] = sizeOf('stairs', it.len, it.len2)
+export const stairsSize = (it: Pick<Item, 'variant' | 'len' | 'len2'>) => {
+  const u = isUStairs(it)
+  const [w, l] = sizeOf('stairs', it.len ?? (u ? U_SIZE.len : undefined), it.len2 ?? (u ? U_SIZE.len2 : undefined))
   return { w, l }
 }
 
 /**
  * Foot height (m above the floor) at a local point of the stairs, null outside. Straight: a ramp from the +z end up to
- * STAIRS_H at the -z end. U: the first flight from the +z end up to the landing (half height), the landing, then the
- * second flight from the landing up to STAIRS_H at the +z end.
+ * the destination at the -z end. U: the first flight from the +z end up to the landing (half height), the landing, then
+ * the second flight from the landing up to the destination at the +z end.
  */
-export function stairsHeightLocal(it: Pick<Item, 'variant' | 'len' | 'len2'>, lx: number, lz: number): number | null {
+export function stairsHeightLocal(it: Pick<Item, 'variant' | 'len' | 'len2'>, lx: number, lz: number, rise = FLOOR_H): number | null {
   const { w, l } = stairsSize(it)
   if (Math.abs(lx) > w / 2 + 0.05 || Math.abs(lz) > l / 2 + 0.05) return null
-  if (!isUStairs(it)) return Math.max(0, Math.min(1, (l / 2 - lz) / l)) * STAIRS_H
-  const half = STAIRS_H / 2
-  const landing = -l / 2 + U_LANDING
+  if (!isUStairs(it)) return Math.max(0, Math.min(1, (l / 2 - lz) / l)) * rise
+  const half = rise / 2
+  const landing = -l / 2 + U_LANDING * l / U_SIZE.len2
   if (lz <= landing) return half
   const run = l / 2 - landing
   const second = Math.sign(lx || -1) === uSecondSide(it)
@@ -56,7 +72,7 @@ export function stairsSegments(items: Item[]): { a: { x: number; z: number }; b:
     const s = Math.sin(it.rot)
     const at = (lx: number, lz: number) => ({ x: it.x + lx * c + lz * s, z: it.z - lx * s + lz * c })
     for (const sx of wallSides(it)) out.push({ a: at(sx * (w / 2 + WALL_T / 2), -l / 2), b: at(sx * (w / 2 + WALL_T / 2), l / 2) })
-    if (isUStairs(it)) out.push({ a: at(0, -l / 2 + U_LANDING), b: at(0, l / 2) })
+    if (isUStairs(it)) out.push({ a: at(0, -l / 2 + U_LANDING * l / U_SIZE.len2), b: at(0, l / 2) })
   }
   return out
 }
