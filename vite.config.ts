@@ -20,6 +20,16 @@ function testStorage(): Plugin {
       return code.replace(/(['"`])homescape-([a-z0-9-]+)\1/g, (literal, quote: string, key: string) =>
         keys.has(key) ? quote + 'homescape-test-' + key + quote : literal)
     },
+    generateBundle(_, bundle) {
+      // Fail a release if an update introduces an unreviewed production key. File interchange stays compatible.
+      const interchange = new Set(['homescape-floor-plan', 'homescape-homes', 'homescape-homes.json', 'homescape-plan.json'])
+      for (const file of Object.values(bundle)) {
+        if (file.type !== 'chunk') continue
+        for (const [, key] of file.code.matchAll(/['"`](homescape-[a-z0-9.-]+)['"`]/g)) {
+          if (!key.startsWith('homescape-test-') && !interchange.has(key)) this.error('Unisolated Homescape identifier: ' + key)
+        }
+      }
+    },
   }
 }
 
