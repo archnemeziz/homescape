@@ -6,6 +6,7 @@ import { isOutdoor } from '@/model/geometry'
 import { activeHomeId, activeLevel, useLayout } from '@/model/layoutStore'
 import { drawsLevel, levelBase, sameView } from '@/model/levelHeights'
 import type { Level } from '@/model/types'
+import { hasHeatingOverlay, validUnderfloorHeating } from '@/model/underfloorHeating'
 import { cameraApi, roofView, useView } from './camera'
 import { markShadows } from './frame'
 import { roofGeometry, type RoofGeo } from './roof'
@@ -98,6 +99,9 @@ export function Roofs() {
   )
 
   const level = useLayout((s) => activeLevel(s))
+  const heating = useView((s) => s.heatingOverlay)
+  const overlay = level?.underfloorHeating
+  const inspectHeating = useMemo(() => heating && hasHeatingOverlay(overlay) && validUnderfloorHeating(overlay), [heating, overlay])
   const mode = useLayout((s) => s.mode)
   const selected = useLayout((s) => Boolean(s.selection))
   const pref = useView((s) => s.roof)
@@ -133,7 +137,7 @@ export function Roofs() {
         // Exposed roofs of lower floors (garage) follow the same rule: they lift when zooming in
         if (fps || pref === 'on') want = true
         // Lifts when zooming in (threshold: the home's diagonal; 15% hysteresis on the way back, so it does not flicker)
-        else if (mode === 'view' && !plan && focus.kind === 'house' && !selected) want = !near.current
+        else if (mode === 'view' && !plan && focus.kind === 'house' && !selected) want = !near.current && !(inspectHeating && en.id === level?.id)
       }
       const a0 = alpha.current.get(id)
       const a = a0 == null ? (want ? 1 : 0) : Math.max(0, Math.min(1, a0 + (want ? 1 : -1) * dt * 2.5))

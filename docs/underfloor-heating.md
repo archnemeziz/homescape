@@ -10,8 +10,10 @@ Approximate drawings are not proof of pipe locations and should not be used to d
    The import changes only that floor and shows the overlay immediately. Re-import the file to replace it;
    replacement asks for confirmation, and Undo restores the previous overlay.
 3. In **View**, open **Floors** and switch **Underfloor heating** on or off. Only the selected floor is shown.
-   The visibility preference stays on this browser. The drawing itself belongs to the home, so it travels in
-   home exports and normal Home Assistant plan sync. It does not create or control HA entities.
+   In Auto roof mode, the selected floor's roof lifts so you can see which rooms the pipes run through.
+   Explicit roof settings and first-person walk mode are unchanged. The visibility preference stays on this
+   browser. The drawing itself belongs to the home, so it travels in home exports and normal Home Assistant
+   plan sync. It does not create or control HA entities.
 
 The file is JSON with exactly two arrays. Each entry in `runs` is one independent polyline of at least two
 points. Each entry in `manifolds` is a marker with numeric `x` and `z`. The orange strokes and teal
