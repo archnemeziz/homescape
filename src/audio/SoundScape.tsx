@@ -2,7 +2,7 @@ import { useEffect } from 'react'
 import { deviceClass, domainOf, isActive } from '@/ha/derive'
 import { useHa } from '@/ha/store'
 import type { Entities, HassEntity } from '@/ha/types'
-import { currentWeather } from '@/ha/weather'
+import { currentWeather, useWeatherPref } from '@/ha/weather'
 import { bindingsOf } from '@/model/bindings'
 import { bounds, doorSides, isAperture, isOutdoor, rectsOf, roomAt } from '@/model/geometry'
 import { isWallOpening } from '@/model/catalog'
@@ -303,17 +303,17 @@ function ambience(level: Level, ents: Entities, now: number, out: LoopSpec[]) {
   const night = nightNow(ents, now)
   const day = !night
   // Same as the weather in the scene (ha/weather.ts: the chosen weather entity or the preview of the "Weather" tile on top)
-  const sky = currentWeather(ents)
-  const weather = sky.state
+  const sky = useWeatherPref.getState().effects ? currentWeather(ents) : null
+  const weather = sky?.state
   const rain = isRainy(weather)
   // In windy weather, in storms and when HA reports a high wind speed
-  const windy = sky.fx.wind >= 0.6
+  const windy = sky != null && sky.fx.wind >= 0.6
   // Two emitters: 4 m outside two opposite corners of the house (muffled from inside in the walkthrough)
   const spots = [
     { x: all.minX - 4, z: all.minZ - 4 },
     { x: all.maxX + 4, z: all.maxZ + 4 },
   ]
-  out.push({ key: 'amb:wind', voice: 'wind', x: spots[0].x, y: 2, z: spots[1].z, bus: 'nature', gain: windy ? 0.55 : 0.22, p: windy ? 0.8 : 0.2, ref: 6 })
+  if (sky) out.push({ key: 'amb:wind', voice: 'wind', x: spots[0].x, y: 2, z: spots[1].z, bus: 'nature', gain: windy ? 0.55 : 0.22, p: windy ? 0.8 : 0.2, ref: 6 })
   spots.forEach((s, i) => {
     if (rain) out.push({ key: `amb:rain:${i}`, voice: 'rain', x: s.x, y: 3, z: s.z, bus: 'nature', gain: 0.55, p: weather === 'pouring' ? 1 : 0.3, ref: 8 })
     else if (day) out.push({ key: `amb:birds:${i}`, voice: 'birds', x: s.x, y: 4, z: s.z, bus: 'nature', gain: 0.35, ref: 6 })

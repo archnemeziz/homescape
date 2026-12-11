@@ -27,6 +27,10 @@ await p.waitForSelector('body[data-ready="1"]')
 await p.waitForTimeout(1000)
 
 const snd = () => p.evaluate(() => window.__homescape.sound())
+// This suite checks the outdoor wind voice, even in editions that start with weather effects off.
+await p.click('#kpi-weather')
+await p.getByRole('switch', { name: 'Weather effects' }).check()
+await p.click('#kpi-weather')
 const played = async (name, since) => (await snd()).log.filter((e) => e.name === name && e.played && e.at >= since)
 const now = () => p.evaluate(() => Math.round(performance.now()))
 

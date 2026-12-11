@@ -276,28 +276,37 @@ export function Weather() {
     [roomsSig, level?.id],
   )
   const f = weather.fx
-  const wet = f.rain > 0 || f.snow > 0 || f.hail > 0
-  useAmbient(wet || f.lightning)
+  const wet = pref.effects && (f.rain > 0 || f.snow > 0 || f.hail > 0)
+  useAmbient(wet || (pref.effects && f.lightning))
   // Wind speed from the weather (rain drifts 0-5 m/s); direction from Home Assistant's wind_bearing relative to the plan's north (else from the north-west)
   const up = useLayout((s) => s.layout?.up ?? 0)
   const toward = weather.windBearing == null ? [0.87, 0.49] : [-Math.sin(((weather.windBearing - up) * Math.PI) / 180), Math.cos(((weather.windBearing - up) * Math.PI) / 180)]
-  const wx = f.wind * 5 * toward[0]
-  const wz = f.wind * 5 * toward[1]
+  const windStrength = pref.effects ? f.wind : 0
+  const wx = windStrength * 5 * toward[0]
+  const wz = windStrength * 5 * toward[1]
   const wind = useMemo<[number, number]>(() => [wx, wz], [wx, wz])
   const flash = useRef({ next: 0, t0: -1 })
+  const thunder = useRef<number | undefined>(undefined)
   const amb = useRef<THREE.AmbientLight>(null)
 
+  useEffect(() => () => window.clearTimeout(thunder.current), [pref.effects])
   useEffect(() => {
+    if (!pref.effects) {
+      Object.assign(weatherLight, { cloud: 0, fog: 0, flash: 0, snow: 0, wet: 0 })
+      flash.current = { next: 0, t0: -1 }
+      if (amb.current) amb.current.intensity = 0
+    }
     weatherDebug.sky = weather.sky
     weatherDebug.preview = weather.preview
-    weatherDebug.wind = f.wind
+    weatherDebug.wind = windStrength
     weatherDebug.windVec = wind
     weatherDebug.drawn = wet && !lite
     if (!wet || lite) weatherDebug.rain = weatherDebug.snow = weatherDebug.hail = 0
     invalidate()
-  }, [weather, f.wind, wind, wet, lite, invalidate])
+  }, [weather, pref.effects, windStrength, wind, wet, lite, invalidate])
 
   useFrame((state, delta) => {
+    if (!pref.effects) return
     const dt = Math.min(delta, 0.1)
     const L = weatherLight
     // A frame is requested only for a visible change (wetness and snow cover change slowly)
@@ -318,7 +327,7 @@ export function Weather() {
         fl.next = now + (weather.sky === 'storm' ? 6 + Math.random() * 14 : 10 + Math.random() * 18)
         weatherDebug.flashes += 1
         const b = region ? { x: region.minX - 25, z: region.minZ - 25 } : { x: -30, z: -30 }
-        window.setTimeout(() => play('thunder', { x: b.x, y: 20, z: b.z }, { bus: 'nature', ref: 40 }), 700 + Math.random() * 1500)
+        thunder.current = window.setTimeout(() => play('thunder', { x: b.x, y: 20, z: b.z }, { bus: 'nature', ref: 40 }), 700 + Math.random() * 1500)
       }
     } else fl.next = 0
     const a = fl.t0 < 0 ? 1 : now - fl.t0
@@ -330,9 +339,11 @@ export function Weather() {
   return (
     <>
       <ambientLight ref={amb} color="#e3e9ff" intensity={0} />
-      {region && level && !lite && f.rain > 0 && <Precip kind="rain" density={f.rain} region={region} style={style} levelId={level.id} wind={wind} night={night} bottom={bottom} />}
-      {region && level && !lite && f.snow > 0 && <Precip kind="snow" density={f.snow} region={region} style={style} levelId={level.id} wind={[wind[0] * 0.35, wind[1] * 0.35]} night={night} bottom={bottom} />}
-      {region && level && !lite && f.hail > 0 && <Precip kind="hail" density={f.hail} region={region} style={style} levelId={level.id} wind={wind} night={night} bottom={bottom} />}
+      {region && level && wet && !lite && <>
+        {f.rain > 0 && <Precip kind="rain" density={f.rain} region={region} style={style} levelId={level.id} wind={wind} night={night} bottom={bottom} />}
+        {f.snow > 0 && <Precip kind="snow" density={f.snow} region={region} style={style} levelId={level.id} wind={[wind[0] * 0.35, wind[1] * 0.35]} night={night} bottom={bottom} />}
+        {f.hail > 0 && <Precip kind="hail" density={f.hail} region={region} style={style} levelId={level.id} wind={wind} night={night} bottom={bottom} />}
+      </>}
     </>
   )
 }

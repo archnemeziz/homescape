@@ -1,5 +1,5 @@
 import { Check, Cloud, CloudFog, CloudHail, CloudLightning, CloudMoon, CloudRain, CloudRainWind, CloudSnow, CloudSun, type LucideIcon, type LucideProps, Moon, Snowflake, Sun, Wind, Zap } from 'lucide-react'
-import { createElement, useEffect, useRef, useState } from 'react'
+import { createElement, useEffect, useId, useRef, useState } from 'react'
 import { useHa } from '@/ha/store'
 import { currentWeather, SKIES, skyLabel, type Sky, useWeather, useWeatherPref, weatherEntities, weatherEntity } from '@/ha/weather'
 import { t } from '@/i18n'
@@ -33,7 +33,8 @@ const SkyIcon = ({ sky, night, ...props }: { sky: Sky; night: boolean } & Lucide
 /** Entity choice and preview list (the tile's popover, and the menu on narrow screens) */
 export function WeatherPicker({ onPick }: { onPick?: () => void }) {
   const night = useNight()
-  const { preview, entity: pick, setPreview, setEntity } = useWeatherPref()
+  const { preview, entity: pick, effects, setEffects, setPreview, setEntity } = useWeatherPref()
+  const effectsHelp = useId()
   const w = useWeather()
   // Home Assistant's own weather (shown on the "Automatic" row while a preview is on)
   const haEntity = useHa((s) => weatherEntity(s.entities, pick))
@@ -49,6 +50,13 @@ export function WeatherPicker({ onPick }: { onPick?: () => void }) {
     `flex min-h-10 items-center gap-2 rounded-xl px-2.5 text-left text-[12.5px] touch-manipulation pointer-coarse:min-h-11 ${on ? 'bg-brand text-white' : 'bg-surface-2 text-ink hover:bg-line'}`
   return (
     <div className="grid gap-3" data-weather-picker>
+      <div>
+        <label className="flex min-h-11 cursor-pointer items-center justify-between gap-2 rounded-xl bg-surface-2 px-2.5 text-[12.5px] font-semibold text-ink">
+          {t('Weather effects')}
+          <input type="checkbox" role="switch" checked={effects} onChange={(e) => setEffects(e.target.checked)} aria-describedby={effectsHelp} />
+        </label>
+        <p id={effectsHelp} className="mt-1 text-[11px] leading-snug text-ink-3">{t('Show and hear weather in the scene. The weather tile still shows the conditions when this is off.')}</p>
+      </div>
       {all.length > 1 && (
         <div className="grid gap-1">
           <p className="text-[11px] font-semibold uppercase tracking-wide text-ink-3">{t('Weather entity')}</p>
@@ -147,7 +155,7 @@ export function WeatherTile() {
         </div>
       </button>
       {open && (
-        <div className="glass absolute left-0 top-[calc(100%+8px)] w-[340px] max-w-[calc(100vw-32px)] rounded-2xl p-3" role="dialog" aria-label={t('Weather')}>
+        <div className="glass absolute left-0 top-[calc(100%+8px)] max-h-[calc(100dvh-100px)] w-[340px] max-w-[calc(100vw-32px)] overflow-y-auto rounded-2xl p-3" role="dialog" aria-label={t('Weather')}>
           <WeatherPicker />
         </div>
       )}

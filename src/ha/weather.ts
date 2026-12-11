@@ -96,9 +96,10 @@ const FX: Record<Sky, WeatherFx> = {
 }
 
 const ENTITY_KEY = 'homescape-weather-entity'
-const readPick = () => {
+const EFFECTS_KEY = 'homescape-weather-effects'
+const readPref = (key: string) => {
   try {
-    return localStorage.getItem(ENTITY_KEY)
+    return localStorage.getItem(key)
   } catch {
     return null
   }
@@ -109,12 +110,23 @@ interface WeatherPref {
   preview: Sky | null
   /** Weather entity picked by the user (null: automatic) */
   entity: string | null
+  effects: boolean
+  setEffects: (enabled: boolean) => void
   setPreview: (s: Sky | null) => void
   setEntity: (id: string | null) => void
 }
 export const useWeatherPref = create<WeatherPref>((set) => ({
   preview: null,
-  entity: readPick(),
+  entity: readPref(ENTITY_KEY),
+  effects: (readPref(EFFECTS_KEY) ?? import.meta.env.VITE_WEATHER_EFFECTS_DEFAULT) !== '0',
+  setEffects: (effects) => {
+    try {
+      localStorage.setItem(EFFECTS_KEY, effects ? '1' : '0')
+    } catch {
+      /* storage unavailable: keep the choice for this session */
+    }
+    set({ effects })
+  },
   setPreview: (preview) => set({ preview }),
   setEntity: (entity) => {
     try {

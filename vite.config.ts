@@ -10,11 +10,12 @@ function testStorage(): Plugin {
   const keys = new Set((
     'auth capture connection floor-plans heating-overlay hint-controls inner-walls labels lang layout-v1 left-drag-v2 lite ' +
     'lower-floors overview-small panel people plan plan-backups plan-unreadable residents roof-style roof-v2 sample-lang ' +
-    'site-intro sound standalone-asked street sync sync-backup sync-yedek units weather-entity'
+    'site-intro sound standalone-asked street sync sync-backup sync-yedek units weather-entity weather-effects'
   ).split(' '))
   return {
     name: 'homescape-test-storage',
     enforce: 'pre',
+    config: () => ({ define: { 'import.meta.env.VITE_WEATHER_EFFECTS_DEFAULT': JSON.stringify('0') } }),
     transform(code, id) {
       if (!id.replaceAll('\\', '/').includes('/src/') || !code.includes('homescape-')) return null
       return code.replace(/(['"`])homescape-([a-z0-9-]+)\1/g, (literal, quote: string, key: string) =>
