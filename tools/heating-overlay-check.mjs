@@ -59,6 +59,32 @@ try {
   assert.deepEqual(await groundData(), sample, 'overlay drawing survived reload')
   await toggle.check()
   await rendered(2)
+  await page.evaluate(async () => {
+    const { cameraApi, useView } = await import('/src/scene/camera.ts')
+    useView.getState().request({ kind: 'house' })
+    useView.getState().setRoof('on')
+    for (let i = 0; i < 10; i++) cameraApi.zoomOut()
+  })
+  const roof = (down) => page.waitForFunction(async (down) => {
+    const { roofView } = await import('/src/scene/camera.ts')
+    const alpha = roofView.alpha.ground
+    return down ? alpha > 0.99 : alpha < 0.01
+  }, down)
+  await roof(true) // Explicit On wins over the overlay.
+  await page.evaluate(async () => (await import('/src/scene/camera.ts')).useView.getState().setRoof('auto'))
+  await roof(false)
+  await toggle.uncheck()
+  await roof(true) // The far-away house view returns without changing the saved roof mode.
+  await toggle.check()
+  await roof(false)
+  await page.evaluate(async () => (await import('/src/scene/camera.ts')).useView.getState().setFps(true))
+  await roof(true) // Walk mode retains ceilings even with an active drawing.
+  await page.evaluate(async () => {
+    const { useView } = await import('/src/scene/camera.ts')
+    useView.getState().setRoof('off')
+    useView.getState().setFps(false)
+  })
+  await roof(false)
   await page.evaluate(() => window.__homescape.getState().layout.setLevel('upper'))
   await rendered(0)
   assert.equal(await toggle.count(), 0, 'no active overlay on a different floor')
@@ -89,7 +115,7 @@ try {
     return window.__homescape.getState().layout.backup.layout.levels[0].underfloorHeating
   }, sample), sample, 'a floor with only heating geometry counts as backup content')
   assert.deepEqual(errors, [])
-  console.log('PASS floor heating: import, disjoint lines, manifold, no pick hits, toggle, old/empty floor, persistence, invalid import, replace/cancel and undo')
+  console.log('PASS floor heating: import, disjoint lines, manifold, no pick hits, toggle, roof reveal/overrides/walk, old/empty floor, persistence, invalid import, replace/cancel and undo')
 } finally {
   await browser.close()
 }
