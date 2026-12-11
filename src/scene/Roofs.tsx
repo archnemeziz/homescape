@@ -137,7 +137,7 @@ export function Roofs() {
         // Exposed roofs of lower floors (garage) follow the same rule: they lift when zooming in
         if (fps || pref === 'on') want = true
         // Lifts when zooming in (threshold: the home's diagonal; 15% hysteresis on the way back, so it does not flicker)
-        else if (mode === 'view' && !plan && focus.kind === 'house' && !selected) want = !near.current && !(inspectHeating && en.id === level?.id)
+        else if (mode === 'view' && !plan && focus.kind === 'house' && !selected) want = !near.current && !(inspectHeating && sameView(en.level, level))
       }
       const a0 = alpha.current.get(id)
       const a = a0 == null ? (want ? 1 : 0) : Math.max(0, Math.min(1, a0 + (want ? 1 : -1) * dt * 2.5))
