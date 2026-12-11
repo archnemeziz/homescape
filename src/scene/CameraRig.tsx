@@ -2,6 +2,7 @@ import { useThree } from '@react-three/fiber'
 import type CameraControlsImpl from 'camera-controls'
 import { useEffect } from 'react'
 import { activeLevel, FLOOR_H, useLayout } from '@/model/layoutStore'
+import { viewRooms } from '@/model/levelHeights'
 import { dropFloors } from '@/model/apartment'
 import { usePanel } from '@/ui/panelState'
 import { cameraApi, homeFlight, registerControls, useView } from './camera'
@@ -10,14 +11,14 @@ function apply() {
   const s = useLayout.getState()
   const level = activeLevel(s)
   // During a flight between homes the flight drives the camera (the framing request after the home switch must not break it)
-  if (!level || homeFlight.active) return
+  if (!s.layout || !level || homeFlight.active) return
   const { focus } = useView.getState()
   if (focus.kind === 'room') {
     const room = level.rooms.find((r) => r.id === focus.id)
     // A room on a flat's street is framed down there (model/apartment.ts)
     if (room) return cameraApi.frame([room], 0.6, -dropFloors(s.layout, level, room) * FLOOR_H)
   }
-  cameraApi.frame(level.rooms, 0.4)
+  cameraApi.frame(viewRooms(s.layout.levels, level), 0.4)
 }
 
 /** Applies framing requests (home, room, plan view); fits the home on first load and when the window changes. */

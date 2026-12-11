@@ -36,8 +36,7 @@ export interface HomeEntry {
   levelId?: string | null
 }
 
-/** Height between levels (wall 2.6 + slab 0.2): lower levels are drawn this far down in the scene. */
-export const FLOOR_H = 2.8
+export { FLOOR_H } from './levelHeights'
 
 /** Rooms and items picked by area select (for bulk delete; not persisted). */
 export interface MultiSelection {
@@ -50,7 +49,7 @@ const HISTORY = 60
 
 const STORE_KEY = 'homescape-layout-v1'
 /** Format of saved plans; plans in Home Assistant carry it too (ha/planSync.ts) */
-export const STORE_VERSION = 8
+export const STORE_VERSION = 9
 
 /** Writes a copy of the raw record to a separate key (silently skipped when storage is unavailable). */
 function keepCopy(key: string, raw: string | null) {
@@ -272,6 +271,7 @@ export function migrateLayout(layout: Layout, from: number): Layout {
   // that cannot read Room.open from writing over a plan that has it (ha/planSync.ts).
   // 7: half walls (Room.half), the same way: nothing to convert.
   // 8: apartment mode (Layout.apartment), the same way: older plans are houses.
+  // 9: shifted slabs, simultaneous view groups and linked stairs. All fields are optional; old floors keep their numbered heights.
   return lay
 }
 

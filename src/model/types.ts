@@ -349,6 +349,8 @@ export interface Item {
    * walking and items stand against their outer faces (model/stairs.ts; GitHub issue #10).
    */
   walls?: 'left' | 'right' | 'both'
+  /** Stairs: the level reached at the upper end. Missing: use the next numbered floor. */
+  targetLevelId?: string
   /** Length of items with adjustable length (local x, m): desk */
   len?: number
   /** Drawer unit of the desk */
@@ -420,6 +422,10 @@ export interface Level {
   name: string
   /** Floor number: 0 ground, 1 first floor, -1 basement (0 when not given). Lower levels are drawn below in the scene. */
   elevation?: number
+  /** Absolute slab height in metres from ground datum. Missing: the numbered floor times the standard storey height. */
+  baseHeight?: number
+  /** Levels sharing this nonempty name are shown together, with one active editing plane. */
+  viewGroup?: string
   rooms: Room[]
   items: Item[]
 }

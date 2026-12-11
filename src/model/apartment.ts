@@ -1,4 +1,5 @@
 import { isAperture, roomAt } from './geometry'
+import { FLOOR_H, levelBase } from './levelHeights'
 import type { Item, Layout, Level, Room } from './types'
 
 /*
@@ -25,9 +26,9 @@ export const buildingBase = (layout: Pick<Layout, 'apartment'> | null | undefine
  * How many floors the street is below this level: its building floor in a flat (never below the ground), 0 in a house
  * (there the ground is the level's own ground).
  */
-export function streetFloors(layout: Pick<Layout, 'apartment'> | null | undefined, level: Pick<Level, 'elevation'> | null | undefined) {
+export function streetFloors(layout: Pick<Layout, 'apartment'> | null | undefined, level: Pick<Level, 'elevation' | 'baseHeight'> | null | undefined) {
   if (!layout?.apartment) return 0
-  return Math.max(0, buildingBase(layout) + (level?.elevation ?? 0))
+  return Math.max(0, buildingBase(layout) + (level ? levelBase(level) / FLOOR_H : 0))
 }
 
 /** A valid building floor (whole number, 0 to MAX_BUILDING_FLOOR) */
