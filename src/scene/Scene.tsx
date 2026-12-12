@@ -532,6 +532,7 @@ const relatedOf = (it: Item, entities: Record<string, HassEntity>) =>
  * house the drop is 0, so switching House / Apartment or the building floor only moves them.
  */
 function Levels({ night }: { night: boolean }) {
+  const [enclosed, setEnclosed] = useState<Set<string>>(() => new Set())
   const layout = useLayout((s) => s.layout)
   const level = useLayout((s) => activeLevel(s))
   const heating = useView((s) => s.heatingOverlay)
@@ -543,12 +544,15 @@ function Levels({ night }: { night: boolean }) {
   const shown = layout.levels.filter((l) => drawsLevel(l, level, lower, fps))
   return (
     <>
+      <Roofs onEnclosed={setEnclosed} />
       {layout.levels.map((l) => {
         const full = shown.includes(l)
         const context = shown.flatMap(host => Array.isArray(host.exteriorContext) ? host.exteriorContext.filter(ref => ref?.levelId === l.id) : [])
-        if (!full && !context.length) return null
-        const rooms = full ? l.rooms : l.rooms.filter(r => isOutdoor(r) && context.some(c => Array.isArray(c.roomIds) && c.roomIds.includes(r.id)))
-        const items = full ? l.items : l.items.filter(it => ['door', 'window', 'garageDoor', 'stairs'].includes(it.kind) && context.some(c => Array.isArray(c.itemIds) && c.itemIds.includes(it.id)))
+        const hidden = !fps && enclosed.has(l.id)
+        if (!full && !context.length && !hidden) return null
+        const rooms = hidden ? l.rooms.filter((r) => full ? isOutdoor(r) : r.type === 'balcony')
+          : full ? l.rooms : l.rooms.filter(r => isOutdoor(r) && context.some(c => Array.isArray(c.roomIds) && c.roomIds.includes(r.id)))
+        const items = hidden ? [] : full ? l.items : l.items.filter(it => ['door', 'window', 'garageDoor', 'stairs'].includes(it.kind) && context.some(c => Array.isArray(c.itemIds) && c.itemIds.includes(it.id)))
         const active = l.id === level.id
         const peer = !active && !fps && sameView(l, level)
         const street = streetFloors(layout, l) * FLOOR_H
@@ -637,7 +641,6 @@ function Contents() {
           <ReferencePlanLayer />
         </Suspense>
       )}
-      <Roofs />
       <RoomHandles />
       <Ghost />
     </>

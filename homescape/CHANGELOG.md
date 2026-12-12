@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.5.0-test.3
+
+- Imported plans can define pitched roof panels, gable ends and dormers across multiple floors.
+- Tile roofs use the supplied panels in exterior view. Opening the roof restores the enclosed rooms for inspection.
+- Homes without custom panels still use generated roofs.
+
 ## 0.5.0-test.2
 
 - The Weather picker can turn weather effects off without changing the reported weather. Effects start off in Homescape Test.

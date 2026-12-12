@@ -438,6 +438,12 @@ export interface Level {
   groundCuts?: (Rect & { grade: number })[]
   /** Architectural elements to show at their real height when their source floor is otherwise hidden. */
   exteriorContext?: { levelId: string; roomIds?: string[]; itemIds?: string[] }[]
+  /** Explicit roof instead of generated hips. Coordinates are [x, height above this slab, z] in metres. */
+  roofShell?: {
+    encloses: string[]
+    /** Perimeter-ordered triangles or convex planar quads. #RRGGBB marks trim instead of roofing. */
+    faces: { vertices: [number, number, number][]; color?: string }[]
+  }
   /** Levels sharing this nonempty name are shown together, with one active editing plane. */
   viewGroup?: string
   rooms: Room[]

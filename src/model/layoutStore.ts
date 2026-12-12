@@ -51,7 +51,7 @@ const HISTORY = 60
 
 const STORE_KEY = 'homescape-layout-v1'
 /** Format of saved plans; plans in Home Assistant carry it too (ha/planSync.ts) */
-export const STORE_VERSION = 11
+export const STORE_VERSION = 12
 
 /** Writes a copy of the raw record to a separate key (silently skipped when storage is unavailable). */
 function keepCopy(key: string, raw: string | null) {
@@ -278,6 +278,7 @@ export function migrateLayout(layout: Layout, from: number): Layout {
   // 8: apartment mode (Layout.apartment), the same way: older plans are houses.
   // 9: either feature branch adds optional slab or heating data. 10 supports both; no conversion is needed.
   // 11: exterior stairs, plinths and display references are opt-in. Older plans have none; preserve them verbatim.
+  // 12: optional roof shells. Without one, keep generating the roof from the rooms.
   return lay
 }
 
