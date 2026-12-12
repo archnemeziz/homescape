@@ -436,6 +436,8 @@ export interface Level {
   foundation?: (Rect & { bottom: number; top: number })[]
   /** Local terrain recesses shown with this level. Grade is absolute, in the same metres as baseHeight. */
   groundCuts?: (Rect & { grade: number })[]
+  /** Continuous grass surface at an absolute grade, optionally sloping to another grade along one axis. */
+  lawn?: { grade: number; slope?: { axis: 'x' | 'z'; from: number; to: number; grade: number } }
   /** Architectural elements to show at their real height when their source floor is otherwise hidden. */
   exteriorContext?: { levelId: string; roomIds?: string[]; itemIds?: string[] }[]
   /** Explicit roof instead of generated hips. Coordinates are [x, height above this slab, z] in metres. */

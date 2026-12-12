@@ -10,7 +10,7 @@ import { usePlacement } from '@/model/placement'
 import type { HassEntity } from '@/ha/types'
 import type { Item, Level, Room } from '@/model/types'
 import { isOutdoor, rectsOf } from '@/model/geometry'
-import { collectGroundCuts } from '@/model/groundCuts'
+import { collectGroundCuts, validLawn } from '@/model/groundCuts'
 import { setGridHoles } from '@/model/pets'
 import { stairwellsOf } from '@/model/stairwell'
 import { cameraApi, FOV, useView } from './camera'
@@ -615,10 +615,11 @@ function Contents() {
   const cutKey = useLayout(s => {
     const active = activeLevel(s)
     if (apartment || !active || !s.layout) return ''
-    const hosts = s.layout.levels.filter(l => Array.isArray(l.groundCuts) && l.groundCuts.length && drawsLevel(l, active, lower, fps))
-    return hosts.length ? JSON.stringify(collectGroundCuts(hosts)) : ''
+    const hosts = s.layout.levels.filter(l => (l.groundCuts?.length || l.lawn) && drawsLevel(l, active, lower, fps))
+    const lawn = hosts.find(l => validLawn(l.lawn))?.lawn
+    return hosts.length ? JSON.stringify({ cuts: collectGroundCuts(hosts), lawn }) : ''
   })
-  const cuts = useMemo(() => cutKey ? JSON.parse(cutKey) as Level['groundCuts'] : undefined, [cutKey])
+  const site = useMemo(() => cutKey ? JSON.parse(cutKey) as { cuts: Level['groundCuts']; lawn?: Level['lawn'] } : undefined, [cutKey])
   const edit = useLayout((s) => s.mode === 'edit')
 
   if (!level) return null
@@ -633,7 +634,7 @@ function Contents() {
       <Pets />
       <StreetLife />
       <SoundScape />
-      <Ground night={night} y={groundY} origin={levelBase(level)} cuts={cuts} />
+      <Ground night={night} y={groundY} origin={levelBase(level)} cuts={site?.cuts} lawn={site?.lawn} />
       {apartment && <ApartmentFacade />}
       <Levels night={night} />
       {edit && (

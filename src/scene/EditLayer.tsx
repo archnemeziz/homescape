@@ -14,6 +14,7 @@ import type { Level, Rect, Room } from '@/model/types'
 import { cameraApi, cameraKey, clickSlop, pointerKind, useView } from './camera'
 import { C } from './kit/palette'
 import { mat } from './kit/primitives'
+import { floorTexture } from './kit/textures'
 import { weatherLight } from './weatherState'
 
 /*
@@ -84,27 +85,40 @@ function draftProblem(r: Rect, tool: 'room' | 'part', rooms: Room[]): string | n
 
 /** Ground color by weather: turns white under snow, darker when wet in the rain (scene/Weather.tsx > weatherLight) */
 const SNOW_GROUND = new THREE.Color('#f1f4f8')
-let groundKey = ''
 function tintGround(m: THREE.MeshStandardMaterial, base: string) {
   const { snow, wet } = weatherLight
   const key = `${base},${snow.toFixed(3)},${wet.toFixed(3)}`
-  if (key === groundKey) return
-  groundKey = key
+  if (key === m.userData.groundKey) return
+  m.userData.groundKey = key
   m.color.set(base).lerp(SNOW_GROUND, snow * 0.9).multiplyScalar(1 - 0.14 * wet * (1 - snow))
 }
 
 /** y: height of the ground plane (on an upper floor it drops to the ground floor level so the lower floors show). */
-export function Ground({ night, y = 0, origin = 0, cuts }: { night: boolean; y?: number; origin?: number; cuts?: Level['groundCuts'] }) {
+export function Ground({ night, y = 0, origin = 0, cuts, lawn }: { night: boolean; y?: number; origin?: number; cuts?: Level['groundCuts']; lawn?: Level['lawn'] }) {
   const surfaceY = y - .125
   const terrain = useMemo(() => {
-    const positions = cuts?.length ? groundCutVertices(cuts, origin + surfaceY) : undefined
-    if (!positions) return undefined
+    const mesh = groundCutVertices(cuts ?? [], origin + surfaceY, lawn)
+    if (!mesh) return undefined
+    const { positions, grassStart } = mesh
     const geom = new THREE.BufferGeometry()
     geom.setAttribute('position', new THREE.BufferAttribute(positions, 3))
     geom.computeVertexNormals()
-    return geom
-  }, [cuts, origin, surfaceY])
-  useEffect(() => () => terrain?.dispose(), [terrain])
+    const count = positions.length / 3
+    if (grassStart === count) return { geom, grass: null }
+    const uv = new Float32Array(count * 2)
+    for (let i = grassStart; i < count; i++) {
+      uv[2*i] = positions[3*i]
+      uv[2*i+1] = positions[3*i+2]
+    }
+    geom.setAttribute('uv', new THREE.BufferAttribute(uv, 2))
+    if (grassStart) geom.addGroup(0, grassStart, 0)
+    geom.addGroup(grassStart, count - grassStart, 1)
+    return { geom, grass: floorTexture('grass', 1, 1) }
+  }, [cuts, origin, surfaceY, lawn])
+  useEffect(() => () => {
+    terrain?.geom.dispose()
+    terrain?.grass?.dispose()
+  }, [terrain])
   const [draft, setDraft] = useState<Draft | null>(null)
   const drawing = useRef(false)
   const rooms = () => activeLevel(useLayout.getState())?.rooms ?? []
@@ -162,16 +176,19 @@ export function Ground({ night, y = 0, origin = 0, cuts }: { night: boolean; y?:
   const draftRect = draft ? rectOf(draft) : null
   const draftBad = draftRect && tool !== 'area' ? Boolean(draftProblem(draftRect, tool, rooms())) : false
   const ground = useRef<THREE.MeshStandardMaterial>(null)
-  const base = night ? C.groundNight : fps ? '#a9b596' : C.ground
+  const turf = useRef<THREE.MeshStandardMaterial>(null)
+  const base = night ? C.groundNight : terrain?.grass ? '#c1bbb1' : fps ? '#a9b596' : C.ground
   useFrame(() => {
     if (ground.current) tintGround(ground.current, base)
+    if (turf.current) tintGround(turf.current, night ? '#919aaa' : '#f2f5e8')
   })
 
   return (
     <group>
       <mesh
-          rotation-x={terrain ? 0 : -Math.PI / 2}
-          position={[0, surfaceY, 0]}
+        key={terrain?.grass ? 'lawn' : 'ground'}
+        rotation-x={terrain ? 0 : -Math.PI / 2}
+        position={[0, surfaceY, 0]}
         receiveShadow
         onPointerDown={onDown}
         onPointerMove={onMove}
@@ -187,9 +204,9 @@ export function Ground({ night, y = 0, origin = 0, cuts }: { night: boolean; y?:
          * The edge lies beyond the camera's far plane (400 m): the fog grows with camera distance (Scene > FogRange), so the
          * edge of a 300 m ground poked out of the fog at low angles; now the ground is clipped where the fog is complete.
          */}
-          {terrain ? <primitive object={terrain} attach="geometry" /> : <planeGeometry args={[GROUND_HALF * 2, GROUND_HALF * 2]} />}
-        {/* In walk mode a grassy world shows through the windows (light lavender in the bird's eye view) */}
-          <meshStandardMaterial ref={ground} roughness={1} polygonOffset={Boolean(terrain)} polygonOffsetFactor={1} polygonOffsetUnits={1} />
+        {terrain ? <primitive object={terrain.geom} attach="geometry" /> : <planeGeometry args={[GROUND_HALF * 2, GROUND_HALF * 2]} />}
+        <meshStandardMaterial ref={ground} attach={terrain?.grass ? 'material-0' : 'material'} roughness={1} polygonOffset={Boolean(terrain)} polygonOffsetFactor={1} polygonOffsetUnits={1} />
+        {terrain?.grass && <meshStandardMaterial ref={turf} attach="material-1" map={terrain.grass} roughness={1} />}
       </mesh>
       {draftRect && (
         <mesh

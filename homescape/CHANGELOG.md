@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.5.0-test.4
+
+- Support optional grass terrain with a level lawn or a continuous slope between two elevations.
+- Keep recessed concrete steps and landings distinct from the grass, and clear the terrain for basement cutaways.
+
 ## 0.5.0-test.3
 
 - Imported plans can define pitched roof panels, gable ends and dormers across multiple floors.

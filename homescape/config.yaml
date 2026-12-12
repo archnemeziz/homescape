@@ -1,5 +1,5 @@
 name: Homescape Test
-version: "0.5.0-test.3"
+version: "0.5.0-test.4"
 slug: homescape_test
 description: Isolated test edition with split levels and an underfloor heating view
 url: https://github.com/archnemeziz/homescape/tree/homescape-test

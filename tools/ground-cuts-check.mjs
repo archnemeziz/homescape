@@ -7,9 +7,9 @@ const well = { x: 4, z: 2, w: 2, d: 1, grade: -1.44 }
 const base = -.125
 const cuts = collectGroundCuts([{groundCuts:[side]}, {groundCuts:[well]}])
 assert.deepEqual(cuts,[side,well])
-const mesh = groundCutVertices(cuts,base)
+const { positions: mesh } = groundCutVertices(cuts,base)
 assert.ok(mesh?.length && mesh.every(Number.isFinite))
-assert.deepEqual(mesh,groundCutVertices([well,side],base))
+assert.deepEqual(mesh,groundCutVertices([well,side],base).positions)
 assert.equal(groundCutVertices([],base),undefined)
 assert.equal(groundCutVertices(cuts,-1.565),undefined) // Basement cutaway is already below the deepest local grade.
 assert.equal(groundCutVertices(cuts,NaN),undefined)
@@ -48,4 +48,20 @@ for(const w of walls) {
   assert.ok(grade(mx+dx,mz+dz)<grade(mx-dx,mz-dz),'Return should face lower terrain')
 }
 assert.ok(walls.length>=8)
+const lawn = {grade:-.6,slope:{axis:'x',from:10,to:15,grade:-.02}}
+assert.equal(groundCutVertices([],-1.565,lawn),undefined)
+assert.equal(groundCutVertices([],base,{grade:'bad'}),undefined)
+assert.equal(groundCutVertices([],base,{grade:0,slope:{axis:'x',from:0,to:0,grade:-1}}),undefined)
+const yard=groundCutVertices([well],base,lawn)
+assert.equal(yard.grassStart,30,'Only the landing and four retaining faces are concrete')
+for(let i=yard.grassStart*3;i<yard.positions.length;i+=3){
+  const [x,y]=yard.positions.slice(i,i+2)
+  assert.ok(Math.abs(y+base-(x<=10?-.6:-.02))<1e-6,'Continuous grade up to driveway')
+}
+const flat=groundCutVertices([],base,{grade:-.5})
+assert.equal(flat.grassStart,0)
+assert.equal(flat.positions.length,18)
+const alongZ=groundCutVertices([{x:1,z:10,w:1,d:5,grade:-.31}],base,{grade:-.6,slope:{...lawn.slope,axis:'z'}})
+assert(alongZ.positions.every(Number.isFinite))
+assert(alongZ.positions.some((n,i)=>i%3===2&&Math.abs(n-12.5)<1e-5),'Intersection with graded lawn')
 console.log('PASS: unchanged ordinary/lowest cutaway; nested absolute grades; closed inward-facing returns; bounded malformed imports.')
